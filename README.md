@@ -19,8 +19,13 @@ Works with Frappe/ERPNext v15 and v16. No extra Python packages: it uses `pypdf`
 | Purchase (company is the buyer) | Default Expense, VAT Input, Retention Payable, Supplier Advance, Other Deductions |
 | Behaviour | Posting date source (Date of Supply / Note Date / Upload Date), auto-create party, auto-create JE, auto-submit, attach PDF to JE, rounding tolerance |
 
-## Account Rules (different revenue / expense accounts)
-Rules are checked in descending **Priority**. The first rule that matches wins for each line.
+## Account Rules
+Every rule has a required **Create** field:
+- **Journal Entry**: the rule picks the revenue or expense account for invoice lines.
+- **Payment Entry**: the rule picks the Bank / Cash account the money is received into or paid from. Only Bank or Cash accounts are allowed.
+
+**Invoice Type** (Both / Sales / Purchase) limits the rule to one direction.
+Rules are checked in descending **Priority**, and the first rule that matches wins.
 
 | Match On | Compared with | Example |
 |---|---|---|
@@ -35,11 +40,21 @@ Lines that no rule matches use the default account from Settings.
 ## Daily use
 1. **Invoice Capture → Upload Invoice PDFs**. Select many PDFs, or one ZIP of PDFs. Each file becomes one capture and is read in the background.
 2. The status of each capture shows the result:
+   - **Paid**: the Payment Entry has been created.
    - **Parsed**: totals check out and every account is resolved.
    - **Needs Review**: see the Review Notes, for example a missing party, an unmapped line or totals that don't match.
    - **Duplicate**: the same invoice no. from the same seller already has a JE.
    - **Error**: no text layer (scanned PDF), or the company was not detected.
 3. Fix any accounts on the lines if needed, then click **Create Journal Entry**. Or select several captures in the list and choose **Actions → Create Journal Entries**.
+
+## Payment Entry
+You can create a Payment Entry once the capture's Journal Entry is **submitted**. Use **Create → Payment Entry** on the capture, or **Actions → Create Payment Entries** in the list.
+- A sales invoice gives a Receive entry: from the customer's receivable account into the bank. A purchase invoice gives a Pay entry. Credit notes reverse the direction.
+- The Bank / Cash account comes from the first matching Payment Entry rule, or else from Settings → Receive Into / Pay From.
+- The entry is allocated against the invoice's Journal Entry, with the invoice no. as Reference No.
+- The amount defaults to the invoice Due Amount (Incl. VAT). Change **Payment Amount** for a partial payment.
+- Settings → **Create Payment Entry After Journal Entry Is Submitted** creates it automatically.
+- Cancelling the Payment Entry puts the capture back to JE Created.
 
 ## Journal Entry produced (sales invoice)
 | Account | Dr | Cr |

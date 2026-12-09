@@ -16,7 +16,20 @@ CUSTOM_FIELDS = {
             "print_hide": 1,
             "search_index": 1,
         }
-    ]
+    ],
+    "Payment Entry": [
+        {
+            "fieldname": "invoice_capture",
+            "label": "Invoice Capture",
+            "fieldtype": "Link",
+            "options": "Invoice Capture",
+            "insert_after": "reference_date",
+            "read_only": 1,
+            "no_copy": 1,
+            "print_hide": 1,
+            "search_index": 1,
+        }
+    ],
 }
 
 

@@ -6,12 +6,14 @@ frappe.ui.form.on("Invoice Capture", {
 		["party_account", "vat_account", "retention_account", "advance_account", "deduction_account", "cost_center"]
 			.forEach((f) => frm.set_query(f, q));
 		frm.set_query("account", "lines", q);
+		frm.set_query("payment_account", () => ({
+			filters: { company: frm.doc.company, is_group: 0, account_type: ["in", ["Bank", "Cash"]] } }));
 		frm.set_query("cost_center", "lines", q);
 		frm.set_query("project", "lines", () => ({ filters: { company: frm.doc.company } }));
 	},
 
 	refresh(frm) {
-		const colors = { Parsed: "green", "Needs Review": "orange", "JE Created": "blue", Error: "red", Duplicate: "red", Pending: "gray" };
+		const colors = { Parsed: "green", "Needs Review": "orange", "JE Created": "blue", Paid: "green", Error: "red", Duplicate: "red", Pending: "gray" };
 		if (frm.doc.status) frm.page.set_indicator(__(frm.doc.status), colors[frm.doc.status] || "gray");
 		if (frm.doc.review_notes) {
 			frm.dashboard.set_headline_alert(
@@ -23,7 +25,18 @@ frappe.ui.form.on("Invoice Capture", {
 			frm.add_custom_button(__("Open PDF"), () => window.open(frm.doc.pdf_file, "_blank"));
 		}
 		if (frm.doc.journal_entry) {
-			frm.add_custom_button(__("Journal Entry"), () => frappe.set_route("Form", "Journal Entry", frm.doc.journal_entry));
+			frm.add_custom_button(__("Journal Entry"), () => frappe.set_route("Form", "Journal Entry", frm.doc.journal_entry), __("View"));
+			if (frm.doc.payment_entry) {
+				frm.add_custom_button(__("Payment Entry"), () => frappe.set_route("Form", "Payment Entry", frm.doc.payment_entry), __("View"));
+				return;
+			}
+			const pay = (submit) => frm.call({
+				method: IC + "make_payment_entry", args: { name: frm.doc.name, submit }, freeze: true,
+				freeze_message: __("Creating Payment Entry..."),
+			}).then((r) => { frm.reload_doc(); if (r.message) frappe.show_alert({ message: __("Created {0}", [r.message]), indicator: "green" }); });
+			frm.add_custom_button(__("Create Payment Entry (Draft)"), () => pay(0), __("Create"));
+			frm.add_custom_button(__("Create & Submit Payment Entry"), () => pay(1), __("Create"));
+			frm.page.set_primary_action(__("Create Payment Entry"), () => pay(0));
 			return;
 		}
 		frm.add_custom_button(__("Read PDF Again"), () =>

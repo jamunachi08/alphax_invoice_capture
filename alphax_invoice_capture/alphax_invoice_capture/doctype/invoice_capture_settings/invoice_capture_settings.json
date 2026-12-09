@@ -39,7 +39,15 @@
   "cb_purchase",
   "retention_payable_account",
   "supplier_advance_account",
-  "purchase_deduction_account"
+  "purchase_deduction_account",
+  "sb_payment",
+  "auto_create_pe",
+  "auto_submit_pe",
+  "payment_date_source",
+  "cb_payment",
+  "receipt_account",
+  "payment_account",
+  "mode_of_payment"
  ],
  "fields": [
   {
@@ -202,6 +210,53 @@
    "fieldtype": "Link",
    "label": "Other Deductions Account (Purchase)",
    "options": "Account"
+  },
+  {
+   "fieldname": "sb_payment",
+   "fieldtype": "Section Break",
+   "label": "Payment Entry"
+  },
+  {
+   "fieldname": "auto_create_pe",
+   "fieldtype": "Check",
+   "label": "Create Payment Entry After Journal Entry Is Submitted"
+  },
+  {
+   "fieldname": "auto_submit_pe",
+   "fieldtype": "Check",
+   "label": "Submit Payment Entry Automatically",
+   "depends_on": "auto_create_pe"
+  },
+  {
+   "fieldname": "payment_date_source",
+   "fieldtype": "Select",
+   "label": "Payment Date",
+   "options": "Posting Date\nToday",
+   "default": "Posting Date"
+  },
+  {
+   "fieldname": "cb_payment",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "receipt_account",
+   "fieldtype": "Link",
+   "label": "Receive Into (Bank / Cash)",
+   "options": "Account",
+   "description": "Sales invoices; used when no Payment Entry rule matches"
+  },
+  {
+   "fieldname": "payment_account",
+   "fieldtype": "Link",
+   "label": "Pay From (Bank / Cash)",
+   "options": "Account",
+   "description": "Purchase invoices; used when no Payment Entry rule matches"
+  },
+  {
+   "fieldname": "mode_of_payment",
+   "fieldtype": "Link",
+   "label": "Mode of Payment",
+   "options": "Mode of Payment"
   }
  ],
  "permissions": [

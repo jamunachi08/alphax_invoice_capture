@@ -145,10 +145,11 @@ def create_party(party_type: str, name: str, vat: str | None) -> str:
 
 
 # --------------------------------------------------------------------------- accounts
-def _rules(doc):
+def _rules(doc, document="Journal Entry"):
     return frappe.get_all(
         "Invoice Account Rule",
-        filters={"company": doc.company, "enabled": 1, "applies_to": ("in", ("Both", doc.direction))},
+        filters={"company": doc.company, "enabled": 1, "document": document,
+                 "applies_to": ("in", ("Both", doc.direction))},
         fields=["name", "match_on", "match_type", "pattern", "account", "cost_center", "project"],
         order_by="priority desc, creation asc",
     )
@@ -214,6 +215,31 @@ def resolve_accounts(doc, settings, overwrite: bool = False) -> None:
             doc.advance_account = settings.customer_advance_account if sales else settings.supplier_advance_account
         if overwrite or not doc.deduction_account:
             doc.deduction_account = settings.sales_deduction_account if sales else settings.purchase_deduction_account
+    resolve_payment_account(doc, settings, overwrite)
+
+
+def is_receipt(doc) -> bool:
+    """Money comes in for a sales invoice / purchase credit note."""
+    return (doc.direction != "Purchase") != (doc.document_type == "Credit Note")
+
+
+def resolve_payment_account(doc, settings, overwrite: bool = False) -> None:
+    if doc.payment_account and not overwrite:
+        return
+    doc.payment_account, doc.payment_rule = None, None
+    for rule in _rules(doc, "Payment Entry"):
+        if rule.match_on == "Item Description":
+            values = [l.description for l in doc.lines]
+        else:
+            values = _header_value(doc, rule.match_on)
+        if any(_matches(rule, v) for v in values):
+            doc.payment_account, doc.payment_rule = rule.account, rule.name
+            break
+    if settings:
+        doc.payment_account = doc.payment_account or (
+            settings.receipt_account if is_receipt(doc) else settings.payment_account
+        )
+        doc.mode_of_payment = doc.mode_of_payment or settings.mode_of_payment
 
 
 # --------------------------------------------------------------------------- review
@@ -279,7 +305,9 @@ def review(doc) -> list[str]:
 
 def set_status(doc, notes: list[str]) -> None:
     doc.review_notes = "\n".join(notes) or None
-    if doc.journal_entry:
+    if doc.payment_entry:
+        doc.status = "Paid"
+    elif doc.journal_entry:
         doc.status = "JE Created"
     elif notes and notes[0].startswith(_("Duplicate of")):
         doc.status = "Duplicate"
@@ -391,7 +419,79 @@ def create_journal_entry(doc, submit: bool = False) -> str:
     doc.journal_entry = je.name
     doc.status = "JE Created"
     doc.save()
+
+    if submit and settings and settings.auto_create_pe:
+        create_payment_entry(doc, submit=bool(settings.auto_submit_pe))
     return je.name
+
+
+# --------------------------------------------------------------------------- payment entry
+def create_payment_entry(doc, submit: bool = False) -> str:
+    if doc.payment_entry:
+        frappe.throw(_("Payment Entry {0} already exists").format(doc.payment_entry))
+    if not doc.journal_entry:
+        frappe.throw(_("Create the Journal Entry first"))
+    if frappe.db.get_value("Journal Entry", doc.journal_entry, "docstatus") != 1:
+        frappe.throw(_("Submit Journal Entry {0} first, so the payment can be allocated against it").format(
+            doc.journal_entry))
+
+    settings = get_settings(doc.company)
+    if not doc.payment_account:
+        resolve_payment_account(doc, settings)
+    if not doc.payment_account:
+        frappe.throw(_("Set the Bank / Cash Account (Payment section) or add a Payment Entry rule"))
+
+    amount = flt(doc.payment_amount) or abs(flt(doc.grand_total))
+    if amount <= 0:
+        frappe.throw(_("Payment amount must be greater than zero"))
+    if amount - abs(flt(doc.grand_total)) > tolerance(settings):
+        frappe.throw(_("Payment amount {0} is more than the invoice amount {1}").format(amount, doc.grand_total))
+
+    pay_date = doc.payment_date or (
+        nowdate() if settings and settings.payment_date_source == "Today" else doc.posting_date
+    ) or nowdate()
+    receipt = is_receipt(doc)
+
+    pe = frappe.new_doc("Payment Entry")
+    pe.update({
+        "payment_type": "Receive" if receipt else "Pay",
+        "company": doc.company,
+        "posting_date": pay_date,
+        "mode_of_payment": doc.mode_of_payment,
+        "party_type": doc.party_type,
+        "party": doc.party,
+        "paid_from": doc.party_account if receipt else doc.payment_account,
+        "paid_to": doc.payment_account if receipt else doc.party_account,
+        "paid_amount": amount,
+        "received_amount": amount,
+        "source_exchange_rate": 1,
+        "target_exchange_rate": 1,
+        "reference_no": doc.invoice_no,
+        "reference_date": pay_date,
+        "cost_center": doc.cost_center,
+        "remarks": _("Payment for {0} {1} - {2}").format(_(doc.document_type), doc.invoice_no, counterparty(doc)[0]),
+        "invoice_capture": doc.name,
+    })
+    pe.append("references", {
+        "reference_doctype": "Journal Entry",
+        "reference_name": doc.journal_entry,
+        "allocated_amount": amount,
+    })
+    pe.insert()  # validate() fills account currencies, balances and reference outstanding
+    if submit:
+        pe.submit()
+
+    doc.payment_amount = amount
+    doc.payment_date = pay_date
+    doc.payment_entry = pe.name
+    doc.status = "Paid"
+    doc.save()
+    return pe.name
+
+
+def on_payment_entry_cancel(pe, method=None) -> None:
+    for name in frappe.get_all("Invoice Capture", filters={"payment_entry": pe.name}, pluck="name"):
+        frappe.db.set_value("Invoice Capture", name, {"payment_entry": None, "status": "JE Created"})
 
 
 def attach_pdf(doc, je_name: str) -> None:
@@ -408,12 +508,13 @@ def save_learned_rules(doc) -> None:
         if not (line.remember and line.account):
             continue
         filters = {
-            "company": doc.company, "match_on": "Item Description", "match_type": "Equals",
-            "pattern": line.description, "applies_to": ("in", ("Both", doc.direction)),
+            "company": doc.company, "document": "Journal Entry", "match_on": "Item Description",
+            "match_type": "Equals", "pattern": line.description, "applies_to": ("in", ("Both", doc.direction)),
         }
         if not frappe.db.exists("Invoice Account Rule", filters):
             frappe.get_doc({
                 "doctype": "Invoice Account Rule", "company": doc.company, "applies_to": doc.direction,
+                "document": "Journal Entry",
                 "match_on": "Item Description", "match_type": "Equals", "pattern": line.description,
                 "account": line.account, "cost_center": line.cost_center, "project": line.project,
                 "priority": 20, "remarks": _("Saved from {0}").format(doc.name),

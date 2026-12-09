@@ -1,7 +1,7 @@
 frappe.listview_settings["Invoice Capture"] = {
 	add_fields: ["status", "journal_entry"],
 	get_indicator(doc) {
-		const colors = { Parsed: "green", "Needs Review": "orange", "JE Created": "blue", Error: "red", Duplicate: "red", Pending: "gray" };
+		const colors = { Parsed: "green", "Needs Review": "orange", "JE Created": "blue", Paid: "green", Error: "red", Duplicate: "red", Pending: "gray" };
 		return [__(doc.status), colors[doc.status] || "gray", "status,=," + doc.status];
 	},
 
@@ -40,5 +40,14 @@ frappe.listview_settings["Invoice Capture"] = {
 		};
 		listview.page.add_actions_menu_item(__("Create Journal Entries (Draft)"), () => bulk(0), false);
 		listview.page.add_actions_menu_item(__("Create & Submit Journal Entries"), () => bulk(1), false);
+
+		const bulkPay = (submit) => {
+			const names = listview.get_checked_items(true);
+			if (!names.length) return frappe.msgprint(__("Select invoices first"));
+			frappe.call({ method: "alphax_invoice_capture.api.bulk_make_payment_entries", args: { names, submit } })
+				.then(() => frappe.show_alert({ message: __("Creating Payment Entries in background"), indicator: "blue" }));
+		};
+		listview.page.add_actions_menu_item(__("Create Payment Entries (Draft)"), () => bulkPay(0), false);
+		listview.page.add_actions_menu_item(__("Create & Submit Payment Entries"), () => bulkPay(1), false);
 	},
 };

@@ -100,3 +100,44 @@ def run_bulk(names, submit=0, user=None):
 
 def run_process(name):
     engine.process(name)
+
+
+@frappe.whitelist()
+def make_payment_entry(name, submit=0):
+    doc = frappe.get_doc("Invoice Capture", name)
+    doc.check_permission("write")
+    frappe.has_permission("Payment Entry", "create", throw=True)
+    return engine.create_payment_entry(doc, submit=bool(int(submit)))
+
+
+@frappe.whitelist()
+def bulk_make_payment_entries(names, submit=0):
+    frappe.has_permission("Payment Entry", "create", throw=True)
+    names = _names(names)
+    frappe.enqueue(
+        "alphax_invoice_capture.api.run_bulk_payments", names=names, submit=int(submit),
+        user=frappe.session.user, queue="long", timeout=3600, enqueue_after_commit=True,
+    )
+    return len(names)
+
+
+def run_bulk_payments(names, submit=0, user=None):
+    done, failed = 0, []
+    for name in names:
+        try:
+            doc = frappe.get_doc("Invoice Capture", name)
+            if doc.payment_entry:
+                continue
+            engine.create_payment_entry(doc, submit=bool(submit))
+            frappe.db.commit()
+            done += 1
+        except Exception as e:
+            frappe.db.rollback()
+            failed.append(f"{name}: {frappe.utils.strip_html(str(e))[:200]}")
+    frappe.publish_realtime(
+        "msgprint",
+        _("Payment Entries created: {0}. Not created: {1}").format(done, len(failed))
+        + ("<br>" + "<br>".join(failed[:20]) if failed else ""),
+        user=user,
+    )
+    frappe.publish_realtime("list_update", {"doctype": "Invoice Capture"}, user=user)

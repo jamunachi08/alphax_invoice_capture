@@ -17,6 +17,7 @@
   "enabled",
   "priority",
   "cb1",
+  "document",
   "applies_to",
   "sb_match",
   "match_on",
@@ -60,11 +61,23 @@
    "fieldtype": "Column Break"
   },
   {
+   "fieldname": "document",
+   "fieldtype": "Select",
+   "label": "Create",
+   "options": "Journal Entry\nPayment Entry",
+   "default": "Journal Entry",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Journal Entry: account for invoice lines. Payment Entry: bank / cash account the money moves through"
+  },
+  {
    "fieldname": "applies_to",
    "fieldtype": "Select",
-   "label": "Applies To",
+   "label": "Invoice Type",
    "options": "Both\nSales\nPurchase",
    "default": "Both",
+   "reqd": 1,
    "in_list_view": 1,
    "in_standard_filter": 1
   },

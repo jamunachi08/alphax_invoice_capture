@@ -51,3 +51,23 @@ Duplicate of {0},مكرر للمستند {0}
 Resolve these first:,يرجى معالجة ما يلي أولاً:
 Attach the invoice PDF first,يرجى إرفاق ملف الفاتورة أولاً
 Journal Entries created: {0}. Not created: {1},القيود المنشأة: {0}. غير المنشأة: {1}
+Create,إنشاء
+Invoice Type,نوع الفاتورة
+Journal Entry,قيد يومية
+Payment Entry,سند دفع/قبض
+Paid,مدفوع
+Bank / Cash Account,حساب البنك / الصندوق
+Receive Into (Bank / Cash),الاستلام في (بنك / صندوق)
+Pay From (Bank / Cash),الدفع من (بنك / صندوق)
+Payment Date,تاريخ الدفع
+Payment Amount,مبلغ الدفع
+Create Payment Entry,إنشاء سند
+Create Payment Entry (Draft),إنشاء سند (مسودة)
+Create & Submit Payment Entry,إنشاء واعتماد السند
+Create Payment Entries (Draft),إنشاء سندات (مسودة)
+Create & Submit Payment Entries,إنشاء واعتماد السندات
+Creating Payment Entry...,جاري إنشاء السند...
+Creating Payment Entries in background,جاري إنشاء السندات في الخلفية
+Create the Journal Entry first,يرجى إنشاء قيد اليومية أولاً
+Payment Entries created: {0}. Not created: {1},السندات المنشأة: {0}. غير المنشأة: {1}
+View,عرض

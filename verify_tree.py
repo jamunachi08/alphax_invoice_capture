@@ -8,7 +8,8 @@ errors = []
 
 REQUIRED = ["__init__.py", "hooks.py", "modules.txt", "patches.txt", "install.py", "engine.py", "api.py",
             "parser/__init__.py", "parser/zatca_text.py", "public/images/logo.svg", "translations/ar.csv",
-            "alphax_invoice_capture/__init__.py", "alphax_invoice_capture/doctype/__init__.py"]
+            "alphax_invoice_capture/__init__.py", "alphax_invoice_capture/doctype/__init__.py",
+            "patches/__init__.py", "patches/v1_1/__init__.py", "patches/v1_1/set_rule_document.py"]
 for f in REQUIRED:
     if not os.path.exists(P(f)):
         errors.append(f"missing {f}")
@@ -54,12 +55,22 @@ for dirpath, _, files in os.walk(P()):
 
 hooks = open(P("hooks.py")).read()
 for dotted in ("alphax_invoice_capture.install.after_install", "alphax_invoice_capture.install.after_migrate",
-               "alphax_invoice_capture.engine.on_journal_entry_cancel"):
+               "alphax_invoice_capture.engine.on_journal_entry_cancel",
+               "alphax_invoice_capture.engine.on_payment_entry_cancel"):
     if dotted not in hooks:
         errors.append(f"hooks missing {dotted}")
     mod, fn = dotted.rsplit(".", 1)
     if f"def {fn}(" not in open(P(*mod.split(".")[1:]) + ".py").read():
         errors.append(f"{dotted} not defined")
+
+for line in open(P("patches.txt")).read().split():
+    if line.startswith("alphax_invoice_capture."):
+        if not os.path.exists(P(*line.split(".")[1:]) + ".py"):
+            errors.append(f"patch module missing: {line}")
+rule = json.load(open(os.path.join(dt_root, "invoice_account_rule", "invoice_account_rule.json")))
+doc_f = next((x for x in rule["fields"] if x["fieldname"] == "document"), None)
+if not doc_f or not doc_f.get("reqd") or doc_f.get("options") != "Journal Entry\nPayment Entry":
+    errors.append("Invoice Account Rule.document must be required with Journal Entry / Payment Entry")
 
 print("\n".join(errors) if errors else "verify_tree: OK")
 sys.exit(1 if errors else 0)
