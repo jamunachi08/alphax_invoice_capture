@@ -1,0 +1,57 @@
+const IC = "alphax_invoice_capture.api.";
+
+frappe.ui.form.on("Invoice Capture", {
+	setup(frm) {
+		const q = () => ({ filters: { company: frm.doc.company, is_group: 0 } });
+		["party_account", "vat_account", "retention_account", "advance_account", "deduction_account", "cost_center"]
+			.forEach((f) => frm.set_query(f, q));
+		frm.set_query("account", "lines", q);
+		frm.set_query("cost_center", "lines", q);
+		frm.set_query("project", "lines", () => ({ filters: { company: frm.doc.company } }));
+	},
+
+	refresh(frm) {
+		const colors = { Parsed: "green", "Needs Review": "orange", "JE Created": "blue", Error: "red", Duplicate: "red", Pending: "gray" };
+		if (frm.doc.status) frm.page.set_indicator(__(frm.doc.status), colors[frm.doc.status] || "gray");
+		if (frm.doc.review_notes) {
+			frm.dashboard.set_headline_alert(
+				frm.doc.review_notes.split("\n").map((n) => frappe.utils.escape_html(n)).join("<br>"), "orange");
+		}
+		if (frm.is_new()) return;
+
+		if (frm.doc.pdf_file) {
+			frm.add_custom_button(__("Open PDF"), () => window.open(frm.doc.pdf_file, "_blank"));
+		}
+		if (frm.doc.journal_entry) {
+			frm.add_custom_button(__("Journal Entry"), () => frappe.set_route("Form", "Journal Entry", frm.doc.journal_entry));
+			return;
+		}
+		frm.add_custom_button(__("Read PDF Again"), () =>
+			frm.call({ method: IC + "read_again", args: { name: frm.doc.name }, freeze: true,
+				freeze_message: __("Reading invoice...") }).then(() => frm.reload_doc()), __("Actions"));
+		frm.add_custom_button(__("Apply Account Rules"), () =>
+			frm.call({ method: IC + "apply_rules", args: { name: frm.doc.name, overwrite: 1 }, freeze: true })
+				.then(() => frm.reload_doc()), __("Actions"));
+
+		if (["Parsed", "Needs Review"].includes(frm.doc.status)) {
+			const make = (submit) => frm.call({
+				method: IC + "make_journal_entry", args: { name: frm.doc.name, submit }, freeze: true,
+				freeze_message: __("Creating Journal Entry..."),
+			}).then((r) => { frm.reload_doc(); if (r.message) frappe.show_alert({ message: __("Created {0}", [r.message]), indicator: "green" }); });
+			frm.add_custom_button(__("Create Journal Entry (Draft)"), () => make(0), __("Create"));
+			frm.add_custom_button(__("Create & Submit Journal Entry"), () => make(1), __("Create"));
+			frm.page.set_primary_action(__("Create Journal Entry"), () => make(0));
+		}
+	},
+});
+
+frappe.ui.form.on("Invoice Capture Line", {
+	taxable_amount: (frm, cdt, cdn) => recalc(frm, cdt, cdn),
+	tax_rate: (frm, cdt, cdn) => recalc(frm, cdt, cdn),
+});
+
+function recalc(frm, cdt, cdn) {
+	const row = locals[cdt][cdn];
+	const tax = flt((row.taxable_amount * row.tax_rate) / 100, 2);
+	frappe.model.set_value(cdt, cdn, { tax_amount: tax, line_total: flt(row.taxable_amount + tax, 2) });
+}

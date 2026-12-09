@@ -1,0 +1,53 @@
+Invoice Capture,التقاط الفواتير
+Invoice Capture Settings,إعدادات التقاط الفواتير
+Invoice Account Rule,قاعدة حساب الفاتورة
+Invoice Capture Line,بند الفاتورة الملتقطة
+Invoice PDF,ملف الفاتورة PDF
+Upload Invoice PDFs,رفع فواتير PDF
+Read PDF Again,قراءة الملف مرة أخرى
+Apply Account Rules,تطبيق قواعد الحسابات
+Create Journal Entry,إنشاء قيد يومية
+Create Journal Entry (Draft),إنشاء قيد يومية (مسودة)
+Create & Submit Journal Entry,إنشاء واعتماد قيد اليومية
+Create Journal Entries (Draft),إنشاء قيود يومية (مسودة)
+Create & Submit Journal Entries,إنشاء واعتماد قيود اليومية
+Pending,قيد الانتظار
+Parsed,تمت القراءة
+Needs Review,يحتاج مراجعة
+JE Created,تم إنشاء القيد
+Error,خطأ
+Duplicate,مكرر
+Sales,مبيعات
+Purchase,مشتريات
+Direction,الاتجاه
+Invoice No,رقم الفاتورة
+Seller Name,اسم البائع
+Seller VAT,الرقم الضريبي للبائع
+Buyer Name,اسم المشتري
+Buyer VAT,الرقم الضريبي للمشتري
+Retention,المحتجزات
+Advance Recoupment,استرداد الدفعة المقدمة
+Other Deductions,خصومات أخرى
+VAT Amount,مبلغ ضريبة القيمة المضافة
+Due Amount (Incl. VAT),المبلغ المستحق (شامل الضريبة)
+Review Notes,ملاحظات المراجعة
+Match On,المطابقة على
+Match Type,نوع المطابقة
+Pattern,النمط
+Priority,الأولوية
+Item Description,وصف البند
+Party Name,اسم الطرف
+Party VAT,الرقم الضريبي للطرف
+Save as Rule,حفظ كقاعدة
+Account Rules,قواعد الحسابات
+Reading invoice...,جاري قراءة الفاتورة...
+Creating Journal Entry...,جاري إنشاء قيد اليومية...
+Select invoices first,اختر الفواتير أولاً
+Creating Journal Entries in background,جاري إنشاء القيود في الخلفية
+Open PDF,فتح الملف
+{0} invoice(s) queued for reading,تمت إضافة {0} فاتورة للقراءة
+Invoice number not found,لم يتم العثور على رقم الفاتورة
+Duplicate of {0},مكرر للمستند {0}
+Resolve these first:,يرجى معالجة ما يلي أولاً:
+Attach the invoice PDF first,يرجى إرفاق ملف الفاتورة أولاً
+Journal Entries created: {0}. Not created: {1},القيود المنشأة: {0}. غير المنشأة: {1}

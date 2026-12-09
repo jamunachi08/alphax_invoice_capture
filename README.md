@@ -1,0 +1,66 @@
+# AlphaX Invoice Capture
+
+Reads KSA tax invoice PDFs (bilingual ZATCA layout) and posts them to ERPNext as Journal Entries.
+Revenue, expense, VAT, retention and advance accounts are chosen per company by **Account Rules**.
+
+Works with Frappe/ERPNext v15 and v16. No extra Python packages: it uses `pypdf`, which ships with Frappe.
+
+## Install (Frappe Cloud)
+1. Push this folder to GitHub and add the app to your bench group.
+2. Install it on the site. `after_install` creates one **Invoice Capture Settings** record per company,
+   pre-filled with the company's default income and expense accounts and cost center.
+3. Set the **Tax ID** on each Company. The app compares it with the VAT numbers on the invoice to pick
+   the company and to tell sales invoices from purchase invoices.
+
+## Setup per company: Invoice Capture Settings
+| Section | Fields |
+|---|---|
+| Sales (company is the seller) | Default Income, VAT Output, Retention Receivable, Customer Advance, Other Deductions |
+| Purchase (company is the buyer) | Default Expense, VAT Input, Retention Payable, Supplier Advance, Other Deductions |
+| Behaviour | Posting date source (Date of Supply / Note Date / Upload Date), auto-create party, auto-create JE, auto-submit, attach PDF to JE, rounding tolerance |
+
+## Account Rules (different revenue / expense accounts)
+Rules are checked in descending **Priority**. The first rule that matches wins for each line.
+
+| Match On | Compared with | Example |
+|---|---|---|
+| Item Description | each invoice line | `Contains` "Editing" → 4120 Post-Production Revenue |
+| Party Name / Party VAT | the customer (sales) or supplier (purchase) | `Equals` 310526216710003 → 4150 Insurance Clients Revenue |
+| Project / Contract | Project / Contract # printed on the invoice | `Starts With` "PRJ-24" → revenue account + Project |
+
+Match types: Contains, Equals, Starts With, Regex (all case-insensitive). A rule can also set the Cost Center and Project.
+Lines that no rule matches use the default account from Settings.
+**Save as Rule** on a capture line: when the Journal Entry is created, an `Equals` rule is saved for that description, so the next invoice with that line picks the account automatically.
+
+## Daily use
+1. **Invoice Capture → Upload Invoice PDFs**. Select many PDFs, or one ZIP of PDFs. Each file becomes one capture and is read in the background.
+2. The status of each capture shows the result:
+   - **Parsed**: totals check out and every account is resolved.
+   - **Needs Review**: see the Review Notes, for example a missing party, an unmapped line or totals that don't match.
+   - **Duplicate**: the same invoice no. from the same seller already has a JE.
+   - **Error**: no text layer (scanned PDF), or the company was not detected.
+3. Fix any accounts on the lines if needed, then click **Create Journal Entry**. Or select several captures in the list and choose **Actions → Create Journal Entries**.
+
+## Journal Entry produced (sales invoice)
+| Account | Dr | Cr |
+|---|---|---|
+| Party receivable (Customer) | Due incl. VAT | |
+| Retention receivable | Retention | |
+| Customer advance | Advance recoupment | |
+| Other deductions | Deductions | |
+| Revenue account(s), from rules, grouped by account + cost center + project | | Taxable amounts |
+| VAT output | | VAT less VAT on prepayment |
+
+- Purchase invoices post the mirror image.
+- Credit notes post in reverse, with Voucher Type set to Credit Note.
+- Differences within the rounding tolerance go to the company Round Off account.
+- The JE stores the invoice no. in Reference No., the line details in its remark, and a link back to the capture. The PDF is attached to the JE.
+- Cancelling or deleting the JE puts the capture back into Needs Review.
+
+## Limits
+- PDFs must have a text layer. Scanned images are flagged as Error.
+- Single currency (company currency).
+- If an invoice layout has no recognisable line table, one summary line is created from the totals and flagged for review.
+
+## Development
+`python3 verify_tree.py` runs the structural guard. Parser tests are in `alphax_invoice_capture/tests/test_parser.py`.

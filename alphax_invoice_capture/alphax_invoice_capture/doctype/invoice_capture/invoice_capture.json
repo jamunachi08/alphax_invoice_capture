@@ -1,0 +1,428 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-09 16:30:00.000000",
+ "modified": "2026-12-09 16:30:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "doctype": "DocType",
+ "name": "Invoice Capture",
+ "module": "AlphaX Invoice Capture",
+ "custom": 0,
+ "engine": "InnoDB",
+ "istable": 0,
+ "editable_grid": 0,
+ "field_order": [
+  "pdf_file",
+  "status",
+  "cb_top",
+  "company",
+  "direction",
+  "document_type",
+  "cb_top2",
+  "journal_entry",
+  "currency",
+  "sb_inv",
+  "invoice_no",
+  "invoice_date",
+  "note_date",
+  "posting_date",
+  "cb_inv",
+  "original_ref",
+  "project_ref",
+  "contract_no",
+  "ipc_no",
+  "sb_parties",
+  "seller_name",
+  "seller_vat",
+  "cb_parties",
+  "buyer_name",
+  "buyer_vat",
+  "cb_parties2",
+  "party_type",
+  "party",
+  "party_account",
+  "sb_lines",
+  "lines",
+  "sb_totals",
+  "total_excl_vat",
+  "retention",
+  "advance_recoupment",
+  "other_deductions",
+  "cb_tot",
+  "due_amount",
+  "vat_amount",
+  "prepayment_vat",
+  "grand_total",
+  "sb_acc",
+  "vat_account",
+  "cost_center",
+  "cb_acc",
+  "retention_account",
+  "advance_account",
+  "deduction_account",
+  "sb_review",
+  "review_notes",
+  "error",
+  "sb_raw",
+  "raw_text"
+ ],
+ "fields": [
+  {
+   "fieldname": "pdf_file",
+   "fieldtype": "Attach",
+   "label": "Invoice PDF",
+   "reqd": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Pending\nParsed\nNeeds Review\nJE Created\nError\nDuplicate",
+   "default": "Pending",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "bold": 1
+  },
+  {
+   "fieldname": "cb_top",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "in_standard_filter": 1,
+   "description": "Leave empty to detect from the VAT numbers on the invoice"
+  },
+  {
+   "fieldname": "direction",
+   "fieldtype": "Select",
+   "label": "Direction",
+   "options": "\nSales\nPurchase",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "document_type",
+   "fieldtype": "Select",
+   "label": "Document Type",
+   "options": "Invoice\nCredit Note\nDebit Note",
+   "default": "Invoice"
+  },
+  {
+   "fieldname": "cb_top2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "journal_entry",
+   "fieldtype": "Link",
+   "label": "Journal Entry",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency",
+   "default": "SAR"
+  },
+  {
+   "fieldname": "sb_inv",
+   "fieldtype": "Section Break",
+   "label": "Invoice"
+  },
+  {
+   "fieldname": "invoice_no",
+   "fieldtype": "Data",
+   "label": "Invoice No",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "invoice_date",
+   "fieldtype": "Date",
+   "label": "Invoice / Supply Date"
+  },
+  {
+   "fieldname": "note_date",
+   "fieldtype": "Date",
+   "label": "Note Date"
+  },
+  {
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "label": "Posting Date"
+  },
+  {
+   "fieldname": "cb_inv",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "original_ref",
+   "fieldtype": "Data",
+   "label": "Original Invoice Ref"
+  },
+  {
+   "fieldname": "project_ref",
+   "fieldtype": "Data",
+   "label": "Project (on invoice)"
+  },
+  {
+   "fieldname": "contract_no",
+   "fieldtype": "Data",
+   "label": "Contract #"
+  },
+  {
+   "fieldname": "ipc_no",
+   "fieldtype": "Data",
+   "label": "IPC #"
+  },
+  {
+   "fieldname": "sb_parties",
+   "fieldtype": "Section Break",
+   "label": "Parties"
+  },
+  {
+   "fieldname": "seller_name",
+   "fieldtype": "Data",
+   "label": "Seller Name"
+  },
+  {
+   "fieldname": "seller_vat",
+   "fieldtype": "Data",
+   "label": "Seller VAT"
+  },
+  {
+   "fieldname": "cb_parties",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "buyer_name",
+   "fieldtype": "Data",
+   "label": "Buyer Name"
+  },
+  {
+   "fieldname": "buyer_vat",
+   "fieldtype": "Data",
+   "label": "Buyer VAT"
+  },
+  {
+   "fieldname": "cb_parties2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "party_type",
+   "fieldtype": "Select",
+   "label": "Party Type",
+   "options": "\nCustomer\nSupplier"
+  },
+  {
+   "fieldname": "party",
+   "fieldtype": "Dynamic Link",
+   "label": "Party",
+   "options": "party_type",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "party_account",
+   "fieldtype": "Link",
+   "label": "Party Account",
+   "options": "Account"
+  },
+  {
+   "fieldname": "sb_lines",
+   "fieldtype": "Section Break",
+   "label": "Lines"
+  },
+  {
+   "fieldname": "lines",
+   "fieldtype": "Table",
+   "label": "Lines",
+   "options": "Invoice Capture Line"
+  },
+  {
+   "fieldname": "sb_totals",
+   "fieldtype": "Section Break",
+   "label": "Totals (as printed)"
+  },
+  {
+   "fieldname": "total_excl_vat",
+   "fieldtype": "Currency",
+   "label": "Total (Excl. VAT)",
+   "options": "currency"
+  },
+  {
+   "fieldname": "retention",
+   "fieldtype": "Currency",
+   "label": "Retention",
+   "options": "currency"
+  },
+  {
+   "fieldname": "advance_recoupment",
+   "fieldtype": "Currency",
+   "label": "Advance Recoupment",
+   "options": "currency"
+  },
+  {
+   "fieldname": "other_deductions",
+   "fieldtype": "Currency",
+   "label": "Other Deductions",
+   "options": "currency"
+  },
+  {
+   "fieldname": "cb_tot",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "due_amount",
+   "fieldtype": "Currency",
+   "label": "Due Amount (Excl. VAT)",
+   "options": "currency"
+  },
+  {
+   "fieldname": "vat_amount",
+   "fieldtype": "Currency",
+   "label": "VAT Amount",
+   "options": "currency"
+  },
+  {
+   "fieldname": "prepayment_vat",
+   "fieldtype": "Currency",
+   "label": "VAT on Prepayment",
+   "options": "currency"
+  },
+  {
+   "fieldname": "grand_total",
+   "fieldtype": "Currency",
+   "label": "Due Amount (Incl. VAT)",
+   "options": "currency",
+   "bold": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "sb_acc",
+   "fieldtype": "Section Break",
+   "label": "Other Accounts"
+  },
+  {
+   "fieldname": "vat_account",
+   "fieldtype": "Link",
+   "label": "VAT Account",
+   "options": "Account"
+  },
+  {
+   "fieldname": "cost_center",
+   "fieldtype": "Link",
+   "label": "Cost Center",
+   "options": "Cost Center"
+  },
+  {
+   "fieldname": "cb_acc",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "retention_account",
+   "fieldtype": "Link",
+   "label": "Retention Account",
+   "options": "Account",
+   "depends_on": "retention"
+  },
+  {
+   "fieldname": "advance_account",
+   "fieldtype": "Link",
+   "label": "Advance Account",
+   "options": "Account",
+   "depends_on": "advance_recoupment"
+  },
+  {
+   "fieldname": "deduction_account",
+   "fieldtype": "Link",
+   "label": "Deductions Account",
+   "options": "Account",
+   "depends_on": "other_deductions"
+  },
+  {
+   "fieldname": "sb_review",
+   "fieldtype": "Section Break",
+   "label": "Review"
+  },
+  {
+   "fieldname": "review_notes",
+   "fieldtype": "Small Text",
+   "label": "Review Notes",
+   "read_only": 1
+  },
+  {
+   "fieldname": "error",
+   "fieldtype": "Small Text",
+   "label": "Error",
+   "read_only": 1,
+   "depends_on": "error"
+  },
+  {
+   "fieldname": "sb_raw",
+   "fieldtype": "Section Break",
+   "label": "Extracted Text",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "raw_text",
+   "fieldtype": "Long Text",
+   "label": "Raw Text",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Accounts User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  }
+ ],
+ "links": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1,
+ "index_web_pages_for_search": 0,
+ "row_format": "Dynamic",
+ "autoname": "IC-.YYYY.-.#####",
+ "naming_rule": "Expression (old style)",
+ "title_field": "invoice_no",
+ "show_title_field_in_link": 0,
+ "search_fields": "invoice_no,party,seller_name,buyer_name"
+}

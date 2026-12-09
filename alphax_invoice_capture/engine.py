@@ -1,0 +1,453 @@
+"""Core logic: read PDF -> fill Invoice Capture -> resolve accounts -> build Journal Entry."""
+
+from __future__ import annotations
+
+import re
+
+import frappe
+from frappe import _
+from frappe.utils import cstr, flt, getdate, nowdate
+
+from alphax_invoice_capture.parser import extract_pdf_text, parse_invoice_text
+
+HEADER_FIELDS = (
+    "document_type", "invoice_no", "invoice_date", "note_date", "original_ref", "project_ref",
+    "contract_no", "ipc_no", "seller_name", "seller_vat", "buyer_name", "buyer_vat",
+    "total_excl_vat", "retention", "advance_recoupment", "other_deductions", "due_amount",
+    "vat_amount", "prepayment_vat", "grand_total",
+)
+LINE_FIELDS = ("description", "qty", "rate", "discount", "taxable_amount", "tax_rate", "tax_amount", "line_total")
+
+
+# --------------------------------------------------------------------------- settings
+def get_settings(company: str | None):
+    if company and frappe.db.exists("Invoice Capture Settings", company):
+        return frappe.get_cached_doc("Invoice Capture Settings", company)
+    return None
+
+
+def tolerance(settings) -> float:
+    return flt(settings.amount_tolerance) if settings and settings.amount_tolerance else 0.05
+
+
+# --------------------------------------------------------------------------- reading
+def read_pdf(doc) -> None:
+    """Extract + parse the attached PDF into the capture (does not save)."""
+    if not doc.pdf_file:
+        frappe.throw(_("Attach the invoice PDF first"))
+    file_doc = frappe.get_doc("File", {"file_url": doc.pdf_file})
+    text = extract_pdf_text(file_doc.get_content())
+    doc.raw_text = text
+    if len(re.sub(r"\s", "", text)) < 40:
+        raise frappe.ValidationError(
+            _("The PDF has no readable text layer (scanned image). Enter the values manually or use a text PDF.")
+        )
+
+    data = parse_invoice_text(text)
+    for key in HEADER_FIELDS:
+        doc.set(key, data.get(key))
+    doc.set("lines", [])
+    for ln in data["lines"]:
+        doc.append("lines", {k: ln.get(k) for k in LINE_FIELDS})
+    doc.flags.lines_from_summary = data.get("lines_from_summary")
+
+    detect_company_and_direction(doc)
+    settings = get_settings(doc.company)
+    doc.posting_date = pick_posting_date(doc, settings)
+    resolve_party(doc, settings)
+    resolve_accounts(doc, settings, overwrite=True)
+
+
+def detect_company_and_direction(doc) -> None:
+    if not doc.company:
+        for vat, direction in ((doc.seller_vat, "Sales"), (doc.buyer_vat, "Purchase")):
+            company = vat and frappe.db.get_value("Company", {"tax_id": vat})
+            if company:
+                doc.company, doc.direction = company, direction
+                return
+        enabled = frappe.get_all("Invoice Capture Settings", filters={"enabled": 1}, pluck="name")
+        if len(enabled) == 1:
+            doc.company = enabled[0]
+        else:
+            frappe.throw(_("Could not detect the company from the VAT numbers. Set Company and read again."))
+
+    tax_id = cstr(frappe.db.get_value("Company", doc.company, "tax_id")).strip()
+    if tax_id and tax_id == cstr(doc.seller_vat):
+        doc.direction = "Sales"
+    elif tax_id and tax_id == cstr(doc.buyer_vat):
+        doc.direction = "Purchase"
+    elif not doc.direction:
+        settings = get_settings(doc.company)
+        doc.direction = (settings and settings.default_direction) or "Sales"
+        doc.flags.direction_guessed = True
+
+
+def pick_posting_date(doc, settings):
+    source = (settings and settings.posting_date_source) or "Date of Supply"
+    if source == "Note Date" and doc.note_date:
+        return doc.note_date
+    if source == "Upload Date":
+        return nowdate()
+    return doc.invoice_date or doc.note_date or nowdate()
+
+
+def counterparty(doc) -> tuple[str | None, str | None]:
+    if doc.direction == "Purchase":
+        return doc.seller_name, doc.seller_vat
+    return doc.buyer_name, doc.buyer_vat
+
+
+# --------------------------------------------------------------------------- party
+def resolve_party(doc, settings) -> None:
+    doc.party_type = "Supplier" if doc.direction == "Purchase" else "Customer"
+    name, vat = counterparty(doc)
+    name_field = "supplier_name" if doc.party_type == "Supplier" else "customer_name"
+
+    party = None
+    if vat:
+        party = frappe.db.get_value(doc.party_type, {"tax_id": vat, "disabled": 0})
+    if not party and name:
+        party = frappe.db.get_value(doc.party_type, {name_field: name, "disabled": 0})
+    if not party and name and settings and settings.auto_create_party:
+        party = create_party(doc.party_type, name, vat)
+
+    doc.party = party
+    doc.party_account = None
+    if party:
+        from erpnext.accounts.party import get_party_account
+
+        doc.party_account = get_party_account(doc.party_type, party, doc.company)
+
+
+def _leaf(doctype: str, single: str, field: str) -> str | None:
+    value = frappe.db.get_single_value(single, field)
+    if value:
+        return value
+    return frappe.db.get_value(doctype, {"is_group": 0}, "name", order_by="lft asc")
+
+
+def create_party(party_type: str, name: str, vat: str | None) -> str:
+    if party_type == "Customer":
+        values = {
+            "customer_name": name, "customer_type": "Company",
+            "customer_group": _leaf("Customer Group", "Selling Settings", "customer_group"),
+            "territory": _leaf("Territory", "Selling Settings", "territory"),
+        }
+    else:
+        values = {
+            "supplier_name": name, "supplier_type": "Company",
+            "supplier_group": _leaf("Supplier Group", "Buying Settings", "supplier_group"),
+        }
+    party = frappe.get_doc({"doctype": party_type, "tax_id": vat, **values})
+    party.flags.ignore_permissions = True
+    party.insert()
+    return party.name
+
+
+# --------------------------------------------------------------------------- accounts
+def _rules(doc):
+    return frappe.get_all(
+        "Invoice Account Rule",
+        filters={"company": doc.company, "enabled": 1, "applies_to": ("in", ("Both", doc.direction))},
+        fields=["name", "match_on", "match_type", "pattern", "account", "cost_center", "project"],
+        order_by="priority desc, creation asc",
+    )
+
+
+def _matches(rule, value: str | None) -> bool:
+    if not value:
+        return False
+    v, p = cstr(value).strip().lower(), cstr(rule.pattern).strip().lower()
+    if rule.match_type == "Equals":
+        return v == p
+    if rule.match_type == "Starts With":
+        return v.startswith(p)
+    if rule.match_type == "Regex":
+        try:
+            return bool(re.search(rule.pattern, cstr(value), re.I))
+        except re.error:
+            return False
+    return p in v
+
+
+def _header_value(doc, match_on: str) -> list[str]:
+    name, vat = counterparty(doc)
+    return {
+        "Party Name": [name, doc.party],
+        "Party VAT": [vat],
+        "Project": [doc.project_ref],
+        "Contract": [doc.contract_no],
+    }.get(match_on, [])
+
+
+def resolve_accounts(doc, settings, overwrite: bool = False) -> None:
+    rules = _rules(doc)
+    sales = doc.direction != "Purchase"
+    default_acc = settings and (settings.income_account if sales else settings.expense_account)
+    default_cc = (settings and settings.default_cost_center) or frappe.get_cached_value(
+        "Company", doc.company, "cost_center"
+    )
+    doc.cost_center = doc.cost_center or default_cc
+
+    for line in doc.lines:
+        if line.account and not overwrite:
+            continue
+        line.account, line.rule, line.project = None, None, None
+        for rule in rules:
+            values = [line.description] if rule.match_on == "Item Description" else _header_value(doc, rule.match_on)
+            if any(_matches(rule, v) for v in values):
+                line.account, line.rule, line.project = rule.account, rule.name, rule.project
+                line.cost_center = rule.cost_center or line.cost_center
+                break
+        line.account = line.account or default_acc
+        line.cost_center = line.cost_center or default_cc
+        line.currency = doc.currency
+
+    if settings:
+        if overwrite or not doc.vat_account:
+            doc.vat_account = settings.vat_output_account if sales else settings.vat_input_account
+        if overwrite or not doc.retention_account:
+            doc.retention_account = (
+                settings.retention_receivable_account if sales else settings.retention_payable_account
+            )
+        if overwrite or not doc.advance_account:
+            doc.advance_account = settings.customer_advance_account if sales else settings.supplier_advance_account
+        if overwrite or not doc.deduction_account:
+            doc.deduction_account = settings.sales_deduction_account if sales else settings.purchase_deduction_account
+
+
+# --------------------------------------------------------------------------- review
+def find_duplicate(doc) -> str | None:
+    if not doc.invoice_no:
+        return None
+    return frappe.db.get_value(
+        "Invoice Capture",
+        {
+            "name": ("!=", doc.name or ""), "company": doc.company, "direction": doc.direction,
+            "invoice_no": doc.invoice_no, "seller_vat": doc.seller_vat or "",
+            "document_type": doc.document_type, "journal_entry": ("is", "set"),
+        },
+    )
+
+
+def review(doc) -> list[str]:
+    settings = get_settings(doc.company)
+    tol = tolerance(settings)
+    notes = []
+    if not settings:
+        notes.append(_("No Invoice Capture Settings for company {0}").format(doc.company))
+    if doc.flags.direction_guessed:
+        notes.append(_("Company Tax ID matches neither seller nor buyer VAT; direction set to {0}").format(doc.direction))
+    if doc.flags.lines_from_summary:
+        notes.append(_("Line table not recognised - one summary line was created from the totals"))
+    if not doc.invoice_no:
+        notes.append(_("Invoice number not found"))
+    if not doc.party:
+        name, vat = counterparty(doc)
+        notes.append(_("{0} not found for {1} (VAT {2})").format(_(doc.party_type or "Party"), name, vat))
+    elif not doc.party_account:
+        notes.append(_("No receivable/payable account for {0}").format(doc.party))
+    for line in doc.lines:
+        if not line.account:
+            notes.append(_("Row {0} ({1}): no account").format(line.idx, line.description))
+
+    line_taxable = sum(flt(l.taxable_amount) for l in doc.lines)
+    line_tax = sum(flt(l.tax_amount) for l in doc.lines)
+    if abs(line_taxable - flt(doc.total_excl_vat)) > tol:
+        notes.append(_("Lines taxable {0} ≠ invoice total {1}").format(line_taxable, doc.total_excl_vat))
+    if abs(line_tax - flt(doc.vat_amount)) > tol:
+        notes.append(_("Lines VAT {0} ≠ invoice VAT {1}").format(line_tax, doc.vat_amount))
+    expected = flt(doc.total_excl_vat) - flt(doc.retention) - flt(doc.advance_recoupment) \
+        - flt(doc.other_deductions) + flt(doc.vat_amount) - flt(doc.prepayment_vat)
+    if abs(expected - flt(doc.grand_total)) > tol:
+        notes.append(_("Totals don't add up: expected {0}, invoice shows {1}").format(expected, doc.grand_total))
+
+    for amount, acc, label in (
+        (doc.vat_amount, doc.vat_account, _("VAT Account")),
+        (doc.retention, doc.retention_account, _("Retention Account")),
+        (doc.advance_recoupment, doc.advance_account, _("Advance Account")),
+        (doc.other_deductions, doc.deduction_account, _("Deductions Account")),
+    ):
+        if flt(amount) and not acc:
+            notes.append(_("{0} is required").format(label))
+
+    dup = find_duplicate(doc)
+    if dup:
+        notes.insert(0, _("Duplicate of {0}").format(dup))
+    return notes
+
+
+def set_status(doc, notes: list[str]) -> None:
+    doc.review_notes = "\n".join(notes) or None
+    if doc.journal_entry:
+        doc.status = "JE Created"
+    elif notes and notes[0].startswith(_("Duplicate of")):
+        doc.status = "Duplicate"
+    else:
+        doc.status = "Needs Review" if notes else "Parsed"
+
+
+# --------------------------------------------------------------------------- journal entry
+def _flip(doc) -> bool:
+    """Rows are written in 'sales invoice' orientation; flip for purchase and credit notes."""
+    return (doc.direction == "Purchase") != (doc.document_type == "Credit Note")
+
+
+def _party_for(account: str, doc) -> dict:
+    if frappe.get_cached_value("Account", account, "account_type") in ("Receivable", "Payable"):
+        return {"party_type": doc.party_type, "party": doc.party}
+    return {}
+
+
+def build_je_rows(doc) -> list[dict]:
+    settings = get_settings(doc.company)
+    flip = _flip(doc)
+    rows: list[dict] = []
+
+    def add(account, amount, natural_debit, cost_center=None, project=None, party=None):
+        amount = abs(flt(amount, 2))
+        if not amount:
+            return
+        debit = natural_debit != flip
+        row = {
+            "account": account,
+            "debit_in_account_currency": amount if debit else 0,
+            "credit_in_account_currency": 0 if debit else amount,
+            "cost_center": cost_center or doc.cost_center,
+        }
+        if project:
+            row["project"] = project
+        row.update(party or {})
+        rows.append(row)
+
+    add(doc.party_account, doc.grand_total, True, party={"party_type": doc.party_type, "party": doc.party})
+    add(doc.retention_account, doc.retention, True, party=_party_for(doc.retention_account, doc) if doc.retention else {})
+    add(doc.advance_account, doc.advance_recoupment, True,
+        party=_party_for(doc.advance_account, doc) if doc.advance_recoupment else {})
+    add(doc.deduction_account, doc.other_deductions, True)
+
+    grouped: dict[tuple, float] = {}
+    for line in doc.lines:
+        key = (line.account, line.cost_center, line.project)
+        grouped[key] = grouped.get(key, 0) + flt(line.taxable_amount)
+    for (account, cc, project), amount in grouped.items():
+        add(account, amount, False, cost_center=cc, project=project)
+    add(doc.vat_account, flt(doc.vat_amount) - flt(doc.prepayment_vat), False)
+
+    diff = flt(sum(r["debit_in_account_currency"] - r["credit_in_account_currency"] for r in rows), 2)
+    if diff:
+        if abs(diff) > tolerance(settings):
+            frappe.throw(_("Journal Entry would be out of balance by {0}. Check the lines and totals.").format(diff))
+        round_off, round_cc = frappe.get_cached_value(
+            "Company", doc.company, ["round_off_account", "round_off_cost_center"]
+        )
+        if not round_off:
+            frappe.throw(_("Set a Round Off Account on company {0}").format(doc.company))
+        rows.append({
+            "account": round_off, "cost_center": round_cc or doc.cost_center,
+            "debit_in_account_currency": -diff if diff < 0 else 0,
+            "credit_in_account_currency": diff if diff > 0 else 0,
+        })
+    return rows
+
+
+def create_journal_entry(doc, submit: bool = False) -> str:
+    if doc.journal_entry:
+        frappe.throw(_("Journal Entry {0} already exists").format(doc.journal_entry))
+    notes = review(doc)
+    if notes:
+        set_status(doc, notes)
+        doc.save()
+        frappe.throw(_("Resolve these first:") + "<br>" + "<br>".join(notes))
+
+    remark = _("{0} {1} - {2} ({3})").format(
+        _(doc.document_type), doc.invoice_no, counterparty(doc)[0], doc.direction
+    )
+    if doc.original_ref:
+        remark += " | " + _("Ref") + " " + doc.original_ref
+    remark += " | " + "; ".join(f"{l.description} {flt(l.taxable_amount):,.2f}" for l in doc.lines)
+
+    je = frappe.get_doc({
+        "doctype": "Journal Entry",
+        "voucher_type": "Credit Note" if doc.document_type == "Credit Note" else
+        ("Debit Note" if doc.document_type == "Debit Note" else "Journal Entry"),
+        "company": doc.company,
+        "posting_date": doc.posting_date or nowdate(),
+        "cheque_no": doc.invoice_no,
+        "cheque_date": doc.invoice_date or doc.posting_date,
+        "user_remark": remark[:1000],
+        "invoice_capture": doc.name,
+        "accounts": build_je_rows(doc),
+    })
+    je.insert()
+
+    settings = get_settings(doc.company)
+    if settings and settings.attach_pdf_to_je:
+        attach_pdf(doc, je.name)
+    if submit:
+        je.submit()
+
+    save_learned_rules(doc)
+    doc.journal_entry = je.name
+    doc.status = "JE Created"
+    doc.save()
+    return je.name
+
+
+def attach_pdf(doc, je_name: str) -> None:
+    src = frappe.db.get_value("File", {"file_url": doc.pdf_file}, ["file_name", "is_private"], as_dict=True) or {}
+    frappe.get_doc({
+        "doctype": "File", "file_url": doc.pdf_file, "file_name": src.get("file_name"),
+        "is_private": src.get("is_private", 1), "attached_to_doctype": "Journal Entry",
+        "attached_to_name": je_name,
+    }).insert(ignore_permissions=True)
+
+
+def save_learned_rules(doc) -> None:
+    for line in doc.lines:
+        if not (line.remember and line.account):
+            continue
+        filters = {
+            "company": doc.company, "match_on": "Item Description", "match_type": "Equals",
+            "pattern": line.description, "applies_to": ("in", ("Both", doc.direction)),
+        }
+        if not frappe.db.exists("Invoice Account Rule", filters):
+            frappe.get_doc({
+                "doctype": "Invoice Account Rule", "company": doc.company, "applies_to": doc.direction,
+                "match_on": "Item Description", "match_type": "Equals", "pattern": line.description,
+                "account": line.account, "cost_center": line.cost_center, "project": line.project,
+                "priority": 20, "remarks": _("Saved from {0}").format(doc.name),
+            }).insert()
+        line.remember = 0
+
+
+# --------------------------------------------------------------------------- orchestration
+def process(name: str) -> None:
+    """Background job: read the PDF, review, optionally create the JE."""
+    doc = frappe.get_doc("Invoice Capture", name)
+    try:
+        doc.error = None
+        read_pdf(doc)
+        set_status(doc, review(doc))
+        doc.save()
+    except Exception as e:
+        frappe.db.rollback()
+        doc = frappe.get_doc("Invoice Capture", name)
+        doc.db_set({"status": "Error", "error": cstr(e)[:1000]})
+        if not isinstance(e, frappe.ValidationError):
+            frappe.log_error(title=f"Invoice Capture {name}")
+        return
+
+    settings = get_settings(doc.company)
+    if settings and settings.auto_create_je and doc.status == "Parsed":
+        try:
+            create_journal_entry(doc, submit=bool(settings.auto_submit_je))
+        except Exception as e:
+            frappe.db.rollback()
+            frappe.get_doc("Invoice Capture", name).db_set({"status": "Needs Review", "error": cstr(e)[:1000]})
+
+
+def on_journal_entry_cancel(je, method=None) -> None:
+    for name in frappe.get_all("Invoice Capture", filters={"journal_entry": je.name}, pluck="name"):
+        frappe.db.set_value("Invoice Capture", name, {"journal_entry": None, "status": "Needs Review",
+                                                     "review_notes": _("Journal Entry {0} was cancelled/deleted").format(je.name)})

@@ -1,0 +1,251 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-09 16:30:00.000000",
+ "modified": "2026-12-09 16:30:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "doctype": "DocType",
+ "name": "Invoice Capture Settings",
+ "module": "AlphaX Invoice Capture",
+ "custom": 0,
+ "engine": "InnoDB",
+ "istable": 0,
+ "editable_grid": 0,
+ "field_order": [
+  "company",
+  "cb_head",
+  "enabled",
+  "sb_behaviour",
+  "posting_date_source",
+  "default_direction",
+  "amount_tolerance",
+  "cb_beh",
+  "auto_create_party",
+  "auto_create_je",
+  "auto_submit_je",
+  "attach_pdf_to_je",
+  "default_cost_center",
+  "sb_sales",
+  "income_account",
+  "vat_output_account",
+  "cb_sales",
+  "retention_receivable_account",
+  "customer_advance_account",
+  "sales_deduction_account",
+  "sb_purchase",
+  "expense_account",
+  "vat_input_account",
+  "cb_purchase",
+  "retention_payable_account",
+  "supplier_advance_account",
+  "purchase_deduction_account"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "cb_head",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "sb_behaviour",
+   "fieldtype": "Section Break",
+   "label": "Behaviour"
+  },
+  {
+   "fieldname": "posting_date_source",
+   "fieldtype": "Select",
+   "label": "Posting Date From",
+   "options": "Date of Supply\nNote Date\nUpload Date",
+   "default": "Date of Supply"
+  },
+  {
+   "fieldname": "default_direction",
+   "fieldtype": "Select",
+   "label": "Direction When Not Detected",
+   "options": "Sales\nPurchase",
+   "default": "Sales",
+   "description": "Used only when neither seller nor buyer VAT matches this company's Tax ID"
+  },
+  {
+   "fieldname": "amount_tolerance",
+   "fieldtype": "Currency",
+   "label": "Rounding Tolerance",
+   "default": "0.05",
+   "description": "Differences up to this amount are posted to the company Round Off account"
+  },
+  {
+   "fieldname": "cb_beh",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "auto_create_party",
+   "fieldtype": "Check",
+   "label": "Auto-create Customer / Supplier",
+   "description": "Creates the party from the invoice name + VAT when no match is found"
+  },
+  {
+   "fieldname": "auto_create_je",
+   "fieldtype": "Check",
+   "label": "Create Journal Entry After Reading",
+   "description": "Only when the capture has no review notes"
+  },
+  {
+   "fieldname": "auto_submit_je",
+   "fieldtype": "Check",
+   "label": "Submit Journal Entry Automatically",
+   "depends_on": "auto_create_je"
+  },
+  {
+   "fieldname": "attach_pdf_to_je",
+   "fieldtype": "Check",
+   "label": "Attach PDF to Journal Entry",
+   "default": "1"
+  },
+  {
+   "fieldname": "default_cost_center",
+   "fieldtype": "Link",
+   "label": "Default Cost Center",
+   "options": "Cost Center"
+  },
+  {
+   "fieldname": "sb_sales",
+   "fieldtype": "Section Break",
+   "label": "Sales Invoices (company is the seller)"
+  },
+  {
+   "fieldname": "income_account",
+   "fieldtype": "Link",
+   "label": "Default Income Account",
+   "options": "Account",
+   "description": "Used for lines that no Account Rule matches"
+  },
+  {
+   "fieldname": "vat_output_account",
+   "fieldtype": "Link",
+   "label": "VAT Output Account",
+   "options": "Account"
+  },
+  {
+   "fieldname": "cb_sales",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "retention_receivable_account",
+   "fieldtype": "Link",
+   "label": "Retention Receivable Account",
+   "options": "Account"
+  },
+  {
+   "fieldname": "customer_advance_account",
+   "fieldtype": "Link",
+   "label": "Customer Advance Account",
+   "options": "Account"
+  },
+  {
+   "fieldname": "sales_deduction_account",
+   "fieldtype": "Link",
+   "label": "Other Deductions Account (Sales)",
+   "options": "Account"
+  },
+  {
+   "fieldname": "sb_purchase",
+   "fieldtype": "Section Break",
+   "label": "Purchase Invoices (company is the buyer)"
+  },
+  {
+   "fieldname": "expense_account",
+   "fieldtype": "Link",
+   "label": "Default Expense Account",
+   "options": "Account",
+   "description": "Used for lines that no Account Rule matches"
+  },
+  {
+   "fieldname": "vat_input_account",
+   "fieldtype": "Link",
+   "label": "VAT Input Account",
+   "options": "Account"
+  },
+  {
+   "fieldname": "cb_purchase",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "retention_payable_account",
+   "fieldtype": "Link",
+   "label": "Retention Payable Account",
+   "options": "Account"
+  },
+  {
+   "fieldname": "supplier_advance_account",
+   "fieldtype": "Link",
+   "label": "Supplier Advance Account",
+   "options": "Account"
+  },
+  {
+   "fieldname": "purchase_deduction_account",
+   "fieldtype": "Link",
+   "label": "Other Deductions Account (Purchase)",
+   "options": "Account"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Accounts User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  }
+ ],
+ "links": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1,
+ "index_web_pages_for_search": 0,
+ "row_format": "Dynamic",
+ "autoname": "field:company",
+ "naming_rule": "By fieldname"
+}
