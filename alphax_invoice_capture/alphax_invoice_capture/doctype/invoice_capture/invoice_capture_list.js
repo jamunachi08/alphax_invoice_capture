@@ -13,16 +13,26 @@ frappe.listview_settings["Invoice Capture"] = {
 				const batch = urls.splice(0);
 				if (!batch.length) return;
 				const company = (listview.filters.find((f) => f[1] === "company") || [])[3];
-				frappe.call({ method: "alphax_invoice_capture.api.upload", args: { file_urls: batch, company } })
-					.then((r) => {
-						frappe.show_alert({ message: __("{0} invoice(s) queued for reading", [(r.message || []).length]), indicator: "green" });
-						listview.refresh();
-						setTimeout(() => listview.refresh(), 6000);
-					});
+				frappe.call({
+					method: "alphax_invoice_capture.api.upload", args: { file_urls: batch, company },
+					freeze: true, freeze_message: __("Opening files..."),
+				}).then((r) => {
+					const s = r.message || {};
+					const list = (items) => (items || []).slice(0, 15).map((x) => "<li>" + frappe.utils.escape_html(x) + "</li>").join("")
+						+ ((items || []).length > 15 ? "<li>…</li>" : "");
+					let html = `<p><b>${__("New invoices queued for reading")}: ${(s.created || []).length}</b></p>`;
+					if ((s.already_uploaded || []).length)
+						html += `<p>${__("Already uploaded before (not added again)")}: ${s.already_uploaded.length}</p><ul>${list(s.already_uploaded)}</ul>`;
+					if ((s.skipped || []).length)
+						html += `<p>${__("Skipped - not a PDF")}: ${s.skipped.length}</p><ul>${list(s.skipped)}</ul>`;
+					frappe.msgprint({ title: __("Upload Summary"), message: html, indicator: "green" });
+					listview.refresh();
+					setTimeout(() => listview.refresh(), 8000);
+				});
 			};
 			new frappe.ui.FileUploader({
 				allow_multiple: true,
-				restrictions: { allowed_file_types: [".pdf", ".zip"] },
+				restrictions: { allowed_file_types: [".pdf", ".zip", ".7z"] },
 				make_attachments_public: false,
 				on_success(file) {
 					urls.push(file.file_url);
@@ -31,6 +41,8 @@ frappe.listview_settings["Invoice Capture"] = {
 				},
 			});
 		});
+
+		listview.page.add_inner_button(__("Review Report"), () => frappe.set_route("query-report", "Invoice Capture Review"));
 
 		const bulk = (submit) => {
 			const names = listview.get_checked_items(true);

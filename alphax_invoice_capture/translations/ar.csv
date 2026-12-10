@@ -75,3 +75,20 @@ Party Account,حساب الطرف
 Receivable / Payable Account,حساب الذمم المدينة / الدائنة
 Matched Party Rule,قاعدة الطرف المطابقة
 "Set a Party, an Account, or both",حدد الطرف أو الحساب أو كليهما
+Accept Warnings,قبول التنبيهات
+Upload Summary,ملخص الرفع
+Review Report,تقرير المراجعة
+Invoice Capture Review,مراجعة الفواتير الملتقطة
+New invoices queued for reading,فواتير جديدة بانتظار القراءة
+Already uploaded before (not added again),مرفوعة سابقاً (لم تُضف مجدداً)
+Skipped - not a PDF,تم التجاوز - ليس ملف PDF
+Opening files...,جاري فتح الملفات...
+Only Not Posted,غير المرحّلة فقط
+Uploaded From,مرفوعة من تاريخ
+Created automatically - please review,تم الإنشاء تلقائياً - يرجى المراجعة
+Records Created Automatically,سجلات أُنشئت تلقائياً
+Created Automatically,أُنشئ تلقائياً
+Only With New Records,السجلات الجديدة فقط
+Notify When Records Are Created,التنبيه عند إنشاء سجلات
+Notify Users With Role,تنبيه المستخدمين ذوي الدور
+Notifications,التنبيهات

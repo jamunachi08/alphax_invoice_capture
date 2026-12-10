@@ -43,6 +43,7 @@
   "party",
   "party_account",
   "party_rule",
+  "new_records",
   "sb_lines",
   "lines",
   "sb_totals",
@@ -72,6 +73,9 @@
   "payment_entry",
   "sb_review",
   "review_notes",
+  "accept_warnings",
+  "file_hash",
+  "source_file",
   "error",
   "sb_raw",
   "raw_text"
@@ -252,6 +256,13 @@
    "read_only": 1
   },
   {
+   "fieldname": "new_records",
+   "fieldtype": "Small Text",
+   "label": "Records Created Automatically",
+   "read_only": 1,
+   "depends_on": "new_records"
+  },
+  {
    "fieldname": "sb_lines",
    "fieldtype": "Section Break",
    "label": "Lines"
@@ -421,6 +432,28 @@
    "fieldtype": "Small Text",
    "label": "Review Notes",
    "read_only": 1
+  },
+  {
+   "fieldname": "accept_warnings",
+   "fieldtype": "Check",
+   "label": "Accept Warnings",
+   "description": "Tick after checking the ⚠ warnings (e.g. possible duplicate amount) to allow the Journal Entry. Errors cannot be accepted - fix them on this form"
+  },
+  {
+   "fieldname": "file_hash",
+   "fieldtype": "Data",
+   "label": "File Hash",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "source_file",
+   "fieldtype": "Data",
+   "label": "Source File",
+   "read_only": 1,
+   "description": "Archive / file name as uploaded"
   },
   {
    "fieldname": "error",

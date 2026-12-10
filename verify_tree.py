@@ -9,7 +9,9 @@ errors = []
 REQUIRED = ["__init__.py", "hooks.py", "modules.txt", "patches.txt", "install.py", "engine.py", "api.py",
             "parser/__init__.py", "parser/zatca_text.py", "public/images/logo.svg", "translations/ar.csv",
             "alphax_invoice_capture/__init__.py", "alphax_invoice_capture/doctype/__init__.py",
-            "patches/__init__.py", "patches/v1_1/__init__.py", "patches/v1_1/set_rule_document.py"]
+            "patches/__init__.py", "patches/v1_1/__init__.py", "patches/v1_1/set_rule_document.py", "intake.py",
+            "alphax_invoice_capture/report/invoice_capture_review/invoice_capture_review.json",
+            "alphax_invoice_capture/report/invoice_capture_review/invoice_capture_review.py"]
 for f in REQUIRED:
     if not os.path.exists(P(f)):
         errors.append(f"missing {f}")

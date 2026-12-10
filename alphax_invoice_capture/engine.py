@@ -131,6 +131,8 @@ def resolve_party(doc, settings) -> None:
             doc.flags.shared_vat = vat
     if not party and name and settings and settings.auto_create_party:
         party = create_party(doc.party_type, name, vat)
+        record_created(doc, doc.party_type, party,
+                       _("from invoice {0} (VAT {1})").format(doc.invoice_no, vat or _("none")))
 
     doc.party = party
     doc.party_account = account
@@ -163,6 +165,46 @@ def create_party(party_type: str, name: str, vat: str | None) -> str:
     party.flags.ignore_permissions = True
     party.insert()
     return party.name
+
+
+# --------------------------------------------------------------------------- created-record notices
+def record_created(doc, doctype: str, name: str, detail: str = "") -> None:
+    """Keep a trail of masters the app creates by itself: on the capture, on the new record, and in the bell."""
+    line = f"{doctype}: {name}" + (f" | {detail}" if detail else "")
+    doc.new_records = "\n".join(filter(None, [doc.new_records, line]))
+
+    try:
+        frappe.get_doc(doctype, name).add_comment(
+            "Info", _("Created automatically by Invoice Capture {0} {1}").format(doc.name or "", detail))
+    except Exception:
+        frappe.log_error(title=f"Invoice Capture: comment on {doctype} {name}")
+
+    settings = get_settings(doc.company)
+    if not (settings and settings.notify_new_records):
+        return
+    users = recipients(settings.notify_role or "Accounts Manager")
+    if not users:
+        return
+    from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+    enqueue_create_notification(users, {
+        "type": "Alert",
+        "document_type": doctype,
+        "document_name": name,
+        "subject": _("New {0} <b>{1}</b> created automatically from invoice {2} - please review").format(
+            _(doctype), frappe.utils.escape_html(name), doc.invoice_no or doc.name),
+        "email_content": _("Invoice Capture {0} created {1} {2}. {3}").format(doc.name, _(doctype), name, detail),
+        "from_user": "Administrator",
+    })
+
+
+def recipients(role: str) -> list[str]:
+    users = frappe.get_all("Has Role", filters={"role": role, "parenttype": "User"}, pluck="parent", distinct=True)
+    if not users:
+        return []
+    return frappe.get_all(
+        "User", filters={"name": ("in", users), "enabled": 1, "user_type": "System User"}, pluck="name"
+    )
 
 
 # --------------------------------------------------------------------------- accounts
@@ -265,17 +307,40 @@ def resolve_payment_account(doc, settings, overwrite: bool = False) -> None:
 
 
 # --------------------------------------------------------------------------- review
+WARN = "⚠ "
+
+
 def find_duplicate(doc) -> str | None:
+    """Same invoice no. from the same seller, captured earlier (or already posted)."""
     if not doc.invoice_no:
         return None
-    return frappe.db.get_value(
-        "Invoice Capture",
-        {
-            "name": ("!=", doc.name or ""), "company": doc.company, "direction": doc.direction,
-            "invoice_no": doc.invoice_no, "seller_vat": doc.seller_vat or "",
-            "document_type": doc.document_type, "journal_entry": ("is", "set"),
-        },
-    )
+    base = {
+        "name": ("!=", doc.name or ""), "company": doc.company, "direction": doc.direction,
+        "invoice_no": doc.invoice_no, "seller_vat": doc.seller_vat or "", "document_type": doc.document_type,
+        "status": ("not in", ("Error", "Duplicate")),
+    }
+    posted = frappe.db.get_value("Invoice Capture", {**base, "journal_entry": ("is", "set")})
+    if posted:
+        return posted
+    if doc.creation:
+        return frappe.db.get_value("Invoice Capture", {**base, "creation": ("<", doc.creation)})
+    return None
+
+
+def find_same_amount(doc) -> str | None:
+    """A different invoice no. for the same party and the same total - often a double billing."""
+    if not (doc.party and flt(doc.grand_total)):
+        return None
+    return frappe.db.get_value("Invoice Capture", {
+        "name": ("!=", doc.name or ""), "company": doc.company, "party": doc.party,
+        "grand_total": flt(doc.grand_total), "invoice_no": ("!=", doc.invoice_no or ""),
+        "status": ("not in", ("Error", "Duplicate")),
+    }, "invoice_no")
+
+
+def split_notes(notes: list[str]) -> tuple[list[str], list[str]]:
+    warnings = [n for n in notes if n.startswith(WARN)]
+    return [n for n in notes if not n.startswith(WARN)], warnings
 
 
 def review(doc) -> list[str]:
@@ -285,9 +350,10 @@ def review(doc) -> list[str]:
     if not settings:
         notes.append(_("No Invoice Capture Settings for company {0}").format(doc.company))
     if doc.flags.direction_guessed:
-        notes.append(_("Company Tax ID matches neither seller nor buyer VAT; direction set to {0}").format(doc.direction))
+        notes.append(WARN + _("Company Tax ID matches neither seller nor buyer VAT; direction set to {0}").format(
+            doc.direction))
     if doc.flags.lines_from_summary:
-        notes.append(_("Line table not recognised - one summary line was created from the totals"))
+        notes.append(WARN + _("Line table not recognised - one summary line was created from the totals"))
     if not doc.invoice_no:
         notes.append(_("Invoice number not found"))
     elif doc.flags.is_draft or re.search(r"[Xx]{3,}", doc.invoice_no):
@@ -325,6 +391,10 @@ def review(doc) -> list[str]:
         if flt(amount) and not acc:
             notes.append(_("{0} is required").format(label))
 
+    same = find_same_amount(doc)
+    if same:
+        notes.append(WARN + _("Same party and amount as invoice {0} - confirm it is not billed twice").format(same))
+
     dup = find_duplicate(doc)
     if dup:
         notes.insert(0, _("Duplicate of {0}").format(dup))
@@ -340,7 +410,8 @@ def set_status(doc, notes: list[str]) -> None:
     elif notes and notes[0].startswith(_("Duplicate of")):
         doc.status = "Duplicate"
     else:
-        doc.status = "Needs Review" if notes else "Parsed"
+        errors, warnings = split_notes(notes)
+        doc.status = "Needs Review" if errors or (warnings and not doc.accept_warnings) else "Parsed"
 
 
 # --------------------------------------------------------------------------- naming series
@@ -436,10 +507,12 @@ def create_journal_entry(doc, submit: bool = False) -> str:
     if doc.journal_entry:
         frappe.throw(_("Journal Entry {0} already exists").format(doc.journal_entry))
     notes = review(doc)
-    if notes:
+    errors, warnings = split_notes(notes)
+    if errors or (warnings and not doc.accept_warnings):
         set_status(doc, notes)
         doc.save()
-        frappe.throw(_("Resolve these first:") + "<br>" + "<br>".join(notes))
+        frappe.throw(_("Resolve these first:") + "<br>" + "<br>".join(errors or warnings)
+                     + ("" if errors else "<br>" + _("Tick Accept Warnings if they are expected.")))
 
     remark = _("{0} {1} - {2} ({3})").format(
         _(doc.document_type), doc.invoice_no, counterparty(doc)[0], doc.direction
@@ -567,13 +640,15 @@ def save_learned_rules(doc) -> None:
             "match_type": "Equals", "pattern": line.description, "applies_to": ("in", ("Both", doc.direction)),
         }
         if not frappe.db.exists("Invoice Account Rule", filters):
-            frappe.get_doc({
+            rule = frappe.get_doc({
                 "doctype": "Invoice Account Rule", "company": doc.company, "applies_to": doc.direction,
                 "document": "Journal Entry",
                 "match_on": "Item Description", "match_type": "Equals", "pattern": line.description,
                 "account": line.account, "cost_center": line.cost_center, "project": line.project,
                 "priority": 20, "remarks": _("Saved from {0}").format(doc.name),
             }).insert()
+            record_created(doc, "Invoice Account Rule", rule.name,
+                           _("'{0}' → {1}").format(line.description, line.account))
         line.remember = 0
 
 

@@ -41,6 +41,30 @@ Match types: Contains, Equals, Starts With, Regex (all case-insensitive). A rule
 Lines that no rule matches use the default account from Settings.
 **Save as Rule** on a capture line: when the Journal Entry is created, an `Equals` rule is saved for that description, so the next invoice with that line picks the account automatically.
 
+## Continuous use: no file preparation
+Upload the files exactly as you receive them:
+- **What you can upload:** single PDFs, ZIP or 7z archives, archives with sub-folders, and archives inside archives.
+- **What is skipped:** non-PDF files (Excel, Word, images), with the skipped names listed in the Upload Summary.
+- **Re-uploads:** a PDF uploaded before (same file content) is not added again, so you can re-upload a whole monthly folder safely.
+- **Same invoice no. again:** if the same invoice no. from the same seller arrives as a different file, it is marked **Duplicate**.
+- **Draft sheets:** calculation sheets with placeholder numbers (`6020XXXX`) are flagged and never posted.
+- **Errors** (red) block the Journal Entry until fixed on the capture form, for example a missing party or account, totals that don't add up, or a draft number. Edit the capture fields, not the PDF.
+- **Warnings** (⚠ orange) need a look, then tick **Accept Warnings**. Examples: same party with the same amount as another invoice, a line table that wasn't recognised, or a guessed direction.
+- **Invoice Capture Review** report (button in the list) is the pre-check: one row per invoice with its errors and warnings. Use **Only Not Posted** to see what is left.
+
+## Records created automatically
+The app creates two kinds of master record on its own:
+- **Customers / Suppliers**, when *Auto-create Customer / Supplier* is on.
+- **Account Rules**, from lines ticked *Save as Rule*.
+
+GL accounts are never created; they always come from your chart of accounts.
+
+Each record it creates is reported in four places:
+1. **Bell notification**, plus email per each user's notification settings, to users with the role in Settings → Notifications (default Accounts Manager). The notification links to the new record.
+2. **Blue banner** on the Invoice Capture with links to each new record.
+3. **Comment** on the new Customer / Supplier / Rule: "Created automatically by Invoice Capture …".
+4. **Invoice Capture Review** report → tick **Only With New Records** for the list to check.
+
 ## Daily use
 1. **Invoice Capture → Upload Invoice PDFs**. Select many PDFs, or one ZIP of PDFs. Each file becomes one capture and is read in the background.
 2. The status of each capture shows the result:

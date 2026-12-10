@@ -14,24 +14,19 @@ def _names(value) -> list[str]:
 
 @frappe.whitelist()
 def upload(file_urls, company=None):
-    """Create one Invoice Capture per PDF (ZIP files are expanded). Reading runs in the background."""
+    """Accepts PDFs and ZIP / 7z archives as they are (nested folders, mixed files).
+
+    Returns {created, already_uploaded, skipped}. Reading runs in the background.
+    """
     frappe.has_permission("Invoice Capture", "create", throw=True)
-    created = []
+    from alphax_invoice_capture.intake import intake
+
+    summary = {"created": [], "already_uploaded": [], "skipped": []}
     for url in _names(file_urls):
-        file_doc = frappe.get_doc("File", {"file_url": url})
-        if (file_doc.file_name or url).lower().endswith(".zip"):
-            files = [f for f in file_doc.unzip() if (f.file_name or "").lower().endswith(".pdf")]
-        else:
-            files = [file_doc]
-        for f in files:
-            if not (f.file_name or f.file_url).lower().endswith(".pdf"):
-                continue
-            doc = frappe.get_doc({"doctype": "Invoice Capture", "pdf_file": f.file_url, "company": company or None})
-            doc.insert()
-            f.db_set({"attached_to_doctype": "Invoice Capture", "attached_to_name": doc.name,
-                      "attached_to_field": "pdf_file"})
-            created.append(doc.name)
-    return created
+        part = intake(url, company)
+        for key in summary:
+            summary[key] += part[key]
+    return summary
 
 
 @frappe.whitelist()

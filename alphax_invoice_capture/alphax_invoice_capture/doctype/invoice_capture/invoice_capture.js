@@ -12,12 +12,28 @@ frappe.ui.form.on("Invoice Capture", {
 		frm.set_query("project", "lines", () => ({ filters: { company: frm.doc.company } }));
 	},
 
+	accept_warnings(frm) {
+		if (!frm.is_new()) frm.save();
+	},
+
 	refresh(frm) {
 		const colors = { Parsed: "green", "Needs Review": "orange", "JE Created": "blue", Paid: "green", Error: "red", Duplicate: "red", Pending: "gray" };
 		if (frm.doc.status) frm.page.set_indicator(__(frm.doc.status), colors[frm.doc.status] || "gray");
 		if (frm.doc.review_notes) {
+			const notes = frm.doc.review_notes.split("\n");
+			const errors = notes.filter((n) => !n.startsWith("⚠"));
 			frm.dashboard.set_headline_alert(
-				frm.doc.review_notes.split("\n").map((n) => frappe.utils.escape_html(n)).join("<br>"), "orange");
+				notes.map((n) => frappe.utils.escape_html(n)).join("<br>"), errors.length ? "red" : "orange");
+		}
+		if (frm.doc.new_records) {
+			const links = frm.doc.new_records.split("\n").map((line) => {
+				const m = line.match(/^([^:]+): (.+?)(?: \| (.*))?$/);
+				if (!m) return frappe.utils.escape_html(line);
+				const href = `/app/${frappe.router.slug(m[1])}/${encodeURIComponent(m[2])}`;
+				return `${__(m[1])}: <a href="${href}">${frappe.utils.escape_html(m[2])}</a>`
+					+ (m[3] ? ` - ${frappe.utils.escape_html(m[3])}` : "");
+			});
+			frm.set_intro(`<b>${__("Created automatically - please review")}:</b><br>${links.join("<br>")}`, "blue");
 		}
 		if (frm.is_new()) return;
 
