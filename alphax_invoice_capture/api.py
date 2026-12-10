@@ -49,7 +49,7 @@ def apply_rules(name, overwrite=0):
     doc = frappe.get_doc("Invoice Capture", name)
     doc.check_permission("write")
     settings = engine.get_settings(doc.company)
-    if not doc.party:
+    if int(overwrite) or not doc.party:
         engine.resolve_party(doc, settings)
     engine.resolve_accounts(doc, settings, overwrite=bool(int(overwrite)))
     engine.set_status(doc, engine.review(doc))

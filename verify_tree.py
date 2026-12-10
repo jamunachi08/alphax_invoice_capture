@@ -69,8 +69,8 @@ for line in open(P("patches.txt")).read().split():
             errors.append(f"patch module missing: {line}")
 rule = json.load(open(os.path.join(dt_root, "invoice_account_rule", "invoice_account_rule.json")))
 doc_f = next((x for x in rule["fields"] if x["fieldname"] == "document"), None)
-if not doc_f or not doc_f.get("reqd") or doc_f.get("options") != "Journal Entry\nPayment Entry":
-    errors.append("Invoice Account Rule.document must be required with Journal Entry / Payment Entry")
+if not doc_f or not doc_f.get("reqd") or doc_f.get("options") != "Journal Entry\nPayment Entry\nParty Account":
+    errors.append("Invoice Account Rule.document must be required with Journal Entry / Payment Entry / Party Account")
 
 print("\n".join(errors) if errors else "verify_tree: OK")
 sys.exit(1 if errors else 0)

@@ -36,6 +36,23 @@ class TestParser(unittest.TestCase):
         self.assertEqual(d["lines"][0]["taxable_amount"], 1000)
         self.assertEqual(d["grand_total"], 1150)
 
+    def test_wrapped_descriptions(self):
+        with open(os.path.join(HERE, "fixture_wrapped_lines.txt"), encoding="utf-8") as fh:
+            d = parse_invoice_text(fh.read())
+        self.assertEqual(len(d["lines"]), 10)
+        self.assertEqual(d["lines"][0]["description"],
+                         "Creative concept and branding for CPC day including graphical theme")
+        self.assertEqual(round(sum(l["taxable_amount"] for l in d["lines"]), 2), d["total_excl_vat"])
+        self.assertFalse(d.get("lines_from_summary"))
+
+    def test_dedupe_and_draft(self):
+        from alphax_invoice_capture.parser.zatca_text import dedupe
+
+        self.assertEqual(dedupe("C/HARAM/CONT/2024/7428 C/HARAM/CONT/2024/7428"), "C/HARAM/CONT/2024/7428")
+        self.assertEqual(dedupe("Drone Polite Drone Polite"), "Drone Polite")
+        d = parse_invoice_text("Tax Invoice\nInvoice # 6020XXXXXX\nTotal (Excluding Vat) 10.00\n")
+        self.assertTrue(d["is_draft"])
+
 
 if __name__ == "__main__":
     unittest.main()

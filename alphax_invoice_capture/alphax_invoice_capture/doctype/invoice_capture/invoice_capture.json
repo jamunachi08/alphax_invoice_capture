@@ -42,6 +42,7 @@
   "party_type",
   "party",
   "party_account",
+  "party_rule",
   "sb_lines",
   "lines",
   "sb_totals",
@@ -242,6 +243,13 @@
    "fieldtype": "Link",
    "label": "Party Account",
    "options": "Account"
+  },
+  {
+   "fieldname": "party_rule",
+   "fieldtype": "Link",
+   "label": "Matched Party Rule",
+   "options": "Invoice Account Rule",
+   "read_only": 1
   },
   {
    "fieldname": "sb_lines",

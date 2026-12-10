@@ -23,6 +23,10 @@ Works with Frappe/ERPNext v15 and v16. No extra Python packages: it uses `pypdf`
 Every rule has a required **Create** field:
 - **Journal Entry**: the rule picks the revenue or expense account for invoice lines.
 - **Payment Entry**: the rule picks the Bank / Cash account the money is received into or paid from. Only Bank or Cash accounts are allowed.
+- **Party Account**: the rule picks the customer or supplier, the receivable or payable account to debit or credit, or both. Use it when several buyers share one VAT number (group companies), or when one customer is debited to different receivable accounts by project or contract.
+
+How the party is found: Party Account rules first, then an exact name match, then the VAT number. VAT is used only when exactly one customer has that VAT; when several share it, the capture asks for a Party Account rule.
+Draft invoices are flagged for review: an invoice no. with a placeholder such as `6020XXXXXX` usually means a calculation sheet.
 
 **Invoice Type** (Both / Sales / Purchase) limits the rule to one direction.
 Rules are checked in descending **Priority**, and the first rule that matches wins.

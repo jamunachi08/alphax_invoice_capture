@@ -50,6 +50,7 @@ def read_pdf(doc) -> None:
     for ln in data["lines"]:
         doc.append("lines", {k: ln.get(k) for k in LINE_FIELDS})
     doc.flags.lines_from_summary = data.get("lines_from_summary")
+    doc.flags.is_draft = data.get("is_draft")
 
     detect_company_and_direction(doc)
     settings = get_settings(doc.company)
@@ -99,21 +100,41 @@ def counterparty(doc) -> tuple[str | None, str | None]:
 
 # --------------------------------------------------------------------------- party
 def resolve_party(doc, settings) -> None:
+    """Party Account rules first, then exact name, then VAT (only when one party owns it).
+
+    Group companies often share one VAT number across several buyer names (e.g. holding + divisions),
+    so VAT alone cannot pick the customer.
+    """
     doc.party_type = "Supplier" if doc.direction == "Purchase" else "Customer"
     name, vat = counterparty(doc)
     name_field = "supplier_name" if doc.party_type == "Supplier" else "customer_name"
 
-    party = None
-    if vat:
-        party = frappe.db.get_value(doc.party_type, {"tax_id": vat, "disabled": 0})
+    party, account = None, None
+    doc.party_rule = None
+    for rule in _rules(doc, "Party Account"):
+        if rule.party_type and rule.party_type != doc.party_type:
+            continue
+        values = [l.description for l in doc.lines] if rule.match_on == "Item Description" \
+            else _header_value(doc, rule.match_on)
+        if any(_matches(rule, v) for v in values):
+            party, account, doc.party_rule = rule.party, rule.account, rule.name
+            break
+
     if not party and name:
-        party = frappe.db.get_value(doc.party_type, {name_field: name, "disabled": 0})
+        party = frappe.db.get_value(doc.party_type, {name_field: name, "disabled": 0}) or \
+            frappe.db.get_value(doc.party_type, {"name": name, "disabled": 0})
+    if not party and vat:
+        owners = frappe.get_all(doc.party_type, filters={"tax_id": vat, "disabled": 0}, pluck="name", limit=2)
+        if len(owners) == 1:
+            party = owners[0]
+        elif len(owners) > 1:
+            doc.flags.shared_vat = vat
     if not party and name and settings and settings.auto_create_party:
         party = create_party(doc.party_type, name, vat)
 
     doc.party = party
-    doc.party_account = None
-    if party:
+    doc.party_account = account
+    if party and not account:
         from erpnext.accounts.party import get_party_account
 
         doc.party_account = get_party_account(doc.party_type, party, doc.company)
@@ -150,7 +171,8 @@ def _rules(doc, document="Journal Entry"):
         "Invoice Account Rule",
         filters={"company": doc.company, "enabled": 1, "document": document,
                  "applies_to": ("in", ("Both", doc.direction))},
-        fields=["name", "match_on", "match_type", "pattern", "account", "cost_center", "project"],
+        fields=["name", "match_on", "match_type", "pattern", "account", "cost_center", "project",
+                "party_type", "party"],
         order_by="priority desc, creation asc",
     )
 
@@ -268,6 +290,12 @@ def review(doc) -> list[str]:
         notes.append(_("Line table not recognised - one summary line was created from the totals"))
     if not doc.invoice_no:
         notes.append(_("Invoice number not found"))
+    elif doc.flags.is_draft or re.search(r"[Xx]{3,}", doc.invoice_no):
+        notes.append(_("Invoice number {0} is a placeholder - this looks like a draft / calculation sheet").format(
+            doc.invoice_no))
+    if doc.flags.shared_vat:
+        notes.append(_("VAT {0} belongs to several {1}s - add a Party Account rule for '{2}'").format(
+            doc.flags.shared_vat, _(doc.party_type), counterparty(doc)[0]))
     if not doc.party:
         name, vat = counterparty(doc)
         notes.append(_("{0} not found for {1} (VAT {2})").format(_(doc.party_type or "Party"), name, vat))

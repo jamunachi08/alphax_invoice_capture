@@ -4,7 +4,7 @@ app_publisher = "Neotec Integrated Solutions"
 app_description = "Read KSA tax invoice PDFs and post them as Journal Entries using account rules"
 app_email = "info@neotec.sa"
 app_license = "Proprietary"
-app_version = "1.1.2"
+app_version = "1.2.0"
 
 required_apps = ["erpnext"]
 

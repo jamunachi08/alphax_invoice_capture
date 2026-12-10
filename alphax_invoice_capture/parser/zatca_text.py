@@ -15,10 +15,6 @@ AMT = r"-?[\d,]+\.\d{1,3}"
 VAT_RE = re.compile(r"\b3\d{13}3\b")
 DATE_RE = re.compile(r"(\d{4}-\d{2}-\d{2})|(\d{2}[/-]\d{2}[/-]\d{4})")
 
-LINE_RE = re.compile(
-    rf"^(?P<desc>.*?[A-Za-z].*?)\s+(?P<rate>{AMT})\s+(?P<qty>{AMT})\s+(?P<disc>{AMT})\s+"
-    rf"(?P<taxable>{AMT})\s+(?P<tax_rate>\d+(?:\.\d+)?)%?\s+(?P<tax>{AMT})\s+(?P<total>{AMT})\s*$"
-)
 
 # label -> output key. Number may appear before or after the label.
 TOTAL_LABELS = [
@@ -31,6 +27,80 @@ TOTAL_LABELS = [
     ("prepayment_vat", r"Tax\s+Amount\s+of\s+Prepayment"),
     ("grand_total", r"Due\s+Amount\s*\(Including\s*Vat\)|Total\s*\(Including\s*VAT\)|Grand\s+Total|Total\s+Amount\s+Due"),
 ]
+
+
+NUMS_RE = re.compile(
+    rf"(?P<rate>{AMT})\s+(?P<qty>{AMT})\s+(?P<disc>{AMT})\s+(?P<taxable>{AMT})\s+"
+    rf"(?P<tax_rate>\d+(?:\.\d+)?)%?\s+(?P<tax>{AMT})\s+(?P<total>{AMT})"
+)
+# Arabic amounts are stripped by _clean(), leaving runs like ". , . . ." - they close each item row
+JUNK_TAIL = re.compile(r"(?:\s*[.,]){3,}\s*$")
+HEADER_END = re.compile(r"^\(?Include\s+Vat\)?$", re.I)
+TABLE_END = re.compile(r"^(Total\s+Amounts|Total\s*\(Excluding|Sub\s*Total)", re.I)
+
+
+def dedupe(text: str | None) -> str | None:
+    """Bilingual layouts often print the English value twice: 'X Y X Y' -> 'X Y'."""
+    if not text:
+        return text
+    words = text.split()
+    n = len(words)
+    if n % 2 == 0 and n and words[: n // 2] == words[n // 2:]:
+        return " ".join(words[: n // 2])
+    return text
+
+
+def _clean_desc(desc: str) -> str:
+    desc = dedupe(re.sub(r"\s+", " ", desc).strip(" -#/,.")) or ""
+    if desc.count("(") > desc.count(")"):
+        desc += ")"
+    elif desc.count(")") > desc.count("("):
+        desc = desc.rstrip(")").strip()
+    return desc or "Item"
+
+
+def _item(desc: str, m: re.Match) -> dict:
+    return {
+        "description": _clean_desc(desc),
+        "rate": _flt(m["rate"]), "qty": _flt(m["qty"]), "discount": _flt(m["disc"]),
+        "taxable_amount": _flt(m["taxable"]), "tax_rate": _flt(m["tax_rate"]),
+        "tax_amount": _flt(m["tax"]), "line_total": _flt(m["total"]),
+    }
+
+
+def _segment_items(text: str) -> list[dict]:
+    """One table segment may hold one or more numeric groups; text around them is the description."""
+    matches = list(NUMS_RE.finditer(text))
+    if not matches:
+        return []
+    if len(matches) == 1:
+        m = matches[0]
+        return [_item(text[:m.start()] + " " + text[m.end():], m)]
+    out, prev = [], 0
+    for m in matches:  # description precedes its numbers
+        out.append(_item(text[prev:m.start()], m))
+        prev = m.end()
+    return out
+
+
+def parse_line_items(lines: list[str]) -> list[dict]:
+    start = next((i + 1 for i, l in enumerate(lines) if HEADER_END.match(l)), None)
+    if start is None:
+        start = next((i + 1 for i, l in enumerate(lines) if re.match(r"^Item of good", l, re.I)), 0)
+    items, seg = [], []
+    for ln in lines[start:]:
+        if TABLE_END.match(ln):
+            break
+        ended = bool(JUNK_TAIL.search(ln))
+        ln = JUNK_TAIL.sub("", ln).strip()
+        if ln and not re.fullmatch(r"[\s/()#.,|-]*", ln):
+            seg.append(ln)
+        if ended and seg:
+            items += _segment_items(" ".join(seg))
+            seg = []
+    if seg:
+        items += _segment_items(" ".join(seg))
+    return items
 
 
 def _flt(s: str | None) -> float:
@@ -63,7 +133,7 @@ def _after_label(lines: list[str], label: str) -> str | None:
     for ln in lines:
         m = rx.match(ln)
         if m:
-            val = m.group(1).strip(" -#:")
+            val = dedupe(m.group(1).strip(" -#:"))
             return val or None
     return None
 
@@ -93,7 +163,7 @@ def _party(section: list[str], keyword: str) -> tuple[str | None, str | None]:
     for ln in section:
         m = re.match(rf"^(?:{keyword}|Name)\s+(.+)$", ln, re.I)
         if m and not re.match(r"^(Street|Building|Additional|Postal|Vat|CR)\b", m.group(1), re.I):
-            name = m.group(1).strip()
+            name = dedupe(m.group(1).strip())
             break
     vat = None
     for ln in section:
@@ -141,20 +211,7 @@ def parse_invoice_text(raw: str) -> dict:
         seller_vat = seller_vat or (found[0] if found else None)
         buyer_vat = buyer_vat or (found[1] if len(found) > 1 else None)
 
-    items = []
-    for ln in eng_lines:
-        m = LINE_RE.match(ln)
-        if m:
-            items.append({
-                "description": m["desc"].strip(),
-                "rate": _flt(m["rate"]),
-                "qty": _flt(m["qty"]),
-                "discount": _flt(m["disc"]),
-                "taxable_amount": _flt(m["taxable"]),
-                "tax_rate": _flt(m["tax_rate"]),
-                "tax_amount": _flt(m["tax"]),
-                "line_total": _flt(m["total"]),
-            })
+    items = parse_line_items(eng_lines)
 
     totals = {key: _amount_for(eng_lines, lbl) for key, lbl in TOTAL_LABELS}
 
@@ -163,12 +220,13 @@ def parse_invoice_text(raw: str) -> dict:
         invoice_no = invoice_no.split()[0]
 
     data = {
+        "is_draft": bool(invoice_no and re.search(r"[Xx]{3,}", invoice_no)),
         "document_type": detect_document_type(raw),
         "invoice_no": invoice_no,
         "invoice_date": _date_after(eng_lines, r"Date of Supply")
         or _date_after(eng_lines, r"Issue Date|Invoice Date"),
         "note_date": _date_after(eng_lines, r"Note Date"),
-        "original_ref": _first_token(_after_label(eng_lines, r"Original Invoice Ref")),
+        "original_ref": _after_label(eng_lines, r"Original Invoice Ref"),
         "project_ref": _after_label(eng_lines, r"Project"),
         "contract_no": _after_label(eng_lines, r"Contract"),
         "ipc_no": _after_label(eng_lines, r"IPC"),
@@ -206,6 +264,3 @@ def parse_invoice_text(raw: str) -> dict:
         data["lines_from_summary"] = True
     return data
 
-
-def _first_token(v: str | None) -> str | None:
-    return v.split()[0] if v else None

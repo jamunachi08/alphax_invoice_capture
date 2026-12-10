@@ -71,3 +71,7 @@ Creating Payment Entries in background,جاري إنشاء السندات في �
 Create the Journal Entry first,يرجى إنشاء قيد اليومية أولاً
 Payment Entries created: {0}. Not created: {1},السندات المنشأة: {0}. غير المنشأة: {1}
 View,عرض
+Party Account,حساب الطرف
+Receivable / Payable Account,حساب الذمم المدينة / الدائنة
+Matched Party Rule,قاعدة الطرف المطابقة
+"Set a Party, an Account, or both",حدد الطرف أو الحساب أو كليهما
