@@ -33,9 +33,10 @@ def upload(file_urls, company=None):
 def read_again(name):
     doc = frappe.get_doc("Invoice Capture", name)
     doc.check_permission("write")
-    if doc.journal_entry:
-        frappe.throw(_("Cancel Journal Entry {0} first").format(doc.journal_entry))
-    engine.process(name)
+    dt, dn = engine.created_document(doc)
+    if dn and frappe.db.get_value(dt, dn, "docstatus") == 1:
+        frappe.throw(_("{0} {1} is submitted. Use Actions → Cancel {0} & Edit first.").format(_(dt), dn))
+    engine.process(name)  # a draft document is rebuilt from the fresh reading
     return frappe.get_doc("Invoice Capture", name).status
 
 
@@ -53,16 +54,40 @@ def apply_rules(name, overwrite=0):
 
 
 @frappe.whitelist()
-def make_journal_entry(name, submit=0):
+def make_document(name, submit=0):
+    """Create the document chosen in the capture's 'Create' field."""
     doc = frappe.get_doc("Invoice Capture", name)
     doc.check_permission("write")
-    frappe.has_permission("Journal Entry", "create", throw=True)
-    return engine.create_journal_entry(doc, submit=bool(int(submit)))
+    frappe.has_permission(doc.target_doctype or "Journal Entry", "create", throw=True)
+    return engine.create_document(doc, submit=bool(int(submit)))
+
+
+make_journal_entry = make_document  # earlier versions' button
+
+
+@frappe.whitelist()
+def set_target(names, target):
+    """Change the 'Create' field on many captures at once (list view action)."""
+    from alphax_invoice_capture.targets import ALL_TARGETS
+
+    if target not in ALL_TARGETS:
+        frappe.throw(_("Unsupported document {0}").format(target))
+    changed = 0
+    for name in _names(names):
+        doc = frappe.get_doc("Invoice Capture", name)
+        doc.check_permission("write")
+        if doc.target_name or doc.journal_entry:
+            continue
+        doc.target_doctype = target
+        engine.set_status(doc, engine.review(doc))
+        doc.save()
+        changed += 1
+    return changed
 
 
 @frappe.whitelist()
 def bulk_make_journal_entries(names, submit=0):
-    frappe.has_permission("Journal Entry", "create", throw=True)
+    """Creates each capture's chosen document (Journal Entry, Sales Invoice, Purchase Receipt, ...)."""
     names = _names(names)
     frappe.enqueue(
         "alphax_invoice_capture.api.run_bulk", names=names, submit=int(submit), user=frappe.session.user,
@@ -76,9 +101,10 @@ def run_bulk(names, submit=0, user=None):
     for name in names:
         try:
             doc = frappe.get_doc("Invoice Capture", name)
-            if doc.journal_entry:
+            if doc.journal_entry or doc.target_name:
                 continue
-            engine.create_journal_entry(doc, submit=bool(submit))
+            frappe.has_permission(doc.target_doctype or "Journal Entry", "create", throw=True, user=user)
+            engine.create_document(doc, submit=bool(submit))
             frappe.db.commit()
             done += 1
         except Exception as e:
@@ -86,7 +112,7 @@ def run_bulk(names, submit=0, user=None):
             failed.append(f"{name}: {frappe.utils.strip_html(str(e))[:200]}")
     frappe.publish_realtime(
         "msgprint",
-        _("Journal Entries created: {0}. Not created: {1}").format(done, len(failed))
+        _("Documents created: {0}. Not created: {1}").format(done, len(failed))
         + ("<br>" + "<br>".join(failed[:20]) if failed else ""),
         user=user,
     )
@@ -95,6 +121,23 @@ def run_bulk(names, submit=0, user=None):
 
 def run_process(name):
     engine.process(name)
+
+
+@frappe.whitelist()
+def cancel_and_edit(name):
+    """Cancel the submitted document created from this capture so the capture can be corrected and re-created."""
+    doc = frappe.get_doc("Invoice Capture", name)
+    doc.check_permission("write")
+    dt, dn = engine.created_document(doc)
+    if not dn:
+        frappe.throw(_("No document has been created from this capture"))
+    if doc.payment_entry and frappe.db.get_value("Payment Entry", doc.payment_entry, "docstatus") == 1:
+        frappe.throw(_("Cancel Payment Entry {0} first").format(doc.payment_entry))
+    target = frappe.get_doc(dt, dn)
+    target.check_permission("cancel")
+    if target.docstatus == 1:
+        target.cancel()  # on_cancel hook frees the capture and records who did it
+    return dn
 
 
 @frappe.whitelist()

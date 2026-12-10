@@ -27,6 +27,7 @@
   "sb_post",
   "party_type",
   "party",
+  "item",
   "account",
   "cb3",
   "cost_center",
@@ -66,12 +67,12 @@
    "fieldname": "document",
    "fieldtype": "Select",
    "label": "Create",
-   "options": "Journal Entry\nPayment Entry\nParty Account",
+   "options": "Journal Entry\nPayment Entry\nParty Account\nItem",
    "default": "Journal Entry",
    "reqd": 1,
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "description": "Journal Entry: account for invoice lines. Payment Entry: bank / cash account the money moves through. Party Account: which customer / supplier and receivable / payable account to debit"
+   "description": "Journal Entry: account for invoice lines. Payment Entry: bank / cash account the money moves through. Party Account: which customer / supplier and receivable / payable account to debit. Item: which Item a line becomes on Sales / Purchase / Stock documents"
   },
   {
    "fieldname": "applies_to",
@@ -138,12 +139,22 @@
    "description": "Leave empty to keep the party found by name / VAT and only change the account"
   },
   {
+   "fieldname": "item",
+   "fieldtype": "Link",
+   "label": "Item",
+   "options": "Item",
+   "in_list_view": 1,
+   "depends_on": "eval:doc.document=='Item'",
+   "mandatory_depends_on": "eval:doc.document=='Item'"
+  },
+  {
    "fieldname": "account",
    "fieldtype": "Link",
    "label": "Account",
    "in_list_view": 1,
    "options": "Account",
-   "mandatory_depends_on": "eval:doc.document!='Party Account'"
+   "depends_on": "eval:doc.document!='Item'",
+   "mandatory_depends_on": "eval:!['Party Account','Item'].includes(doc.document)"
   },
   {
    "fieldname": "cb3",

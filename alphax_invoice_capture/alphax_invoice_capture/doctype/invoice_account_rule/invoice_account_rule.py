@@ -18,6 +18,13 @@ class InvoiceAccountRule(Document):
         if self.document == "Party Account":
             self.validate_party_rule()
             return
+        if self.document == "Item":
+            if not self.item:
+                frappe.throw(_("Item is required"))
+            if frappe.db.get_value("Item", self.item, "disabled"):
+                frappe.throw(_("Item {0} is disabled").format(self.item))
+            self.account = None
+            return
         if not self.account:
             frappe.throw(_("Account is required"))
         is_group, account_type = frappe.db.get_value("Account", self.account, ["is_group", "account_type"])

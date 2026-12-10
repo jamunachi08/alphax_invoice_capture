@@ -53,6 +53,23 @@ class TestParser(unittest.TestCase):
         d = parse_invoice_text("Tax Invoice\nInvoice # 6020XXXXXX\nTotal (Excluding Vat) 10.00\n")
         self.assertTrue(d["is_draft"])
 
+    def test_document_kind(self):
+        from alphax_invoice_capture.parser.zatca_text import detect_document_kind
+
+        self.assertEqual(self.data["document_kind"], "Invoice")
+        self.assertEqual(detect_document_kind("PURCHASE ORDER\nPO No: 55"), "Purchase Order")
+        self.assertEqual(detect_document_kind("Delivery Note DN-9"), "Delivery Note")
+        self.assertEqual(detect_document_kind("عرض سعر"), "Quotation")
+        self.assertEqual(detect_document_kind("Credit Note\nInvoice ref"), "Credit Note")
+
+    def test_arabic_only_descriptions(self):
+        with open(os.path.join(HERE, "fixture_arabic_lines.txt"), encoding="utf-8") as fh:
+            d = parse_invoice_text(fh.read())
+        self.assertEqual(len(d["lines"]), 9)
+        self.assertEqual(d["lines"][0]["description"], "تصوير جوي درون")
+        self.assertNotIn("Item", [l["description"] for l in d["lines"]])
+        self.assertEqual(d["original_ref"], "11111-11532-0930024162")
+
 
 if __name__ == "__main__":
     unittest.main()

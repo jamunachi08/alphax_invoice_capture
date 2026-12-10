@@ -12,6 +12,7 @@ frappe.ui.form.on("Invoice Account Rule", {
 	},
 	document(frm) {
 		frm.set_value("account", null);
+		if (frm.doc.document !== "Item") frm.set_value("item", null);
 		frm.set_df_property("account", "label",
 			frm.doc.document === "Payment Entry" ? __("Bank / Cash Account")
 				: frm.doc.document === "Party Account" ? __("Receivable / Payable Account") : __("Account"));

@@ -9,6 +9,8 @@ frappe.ui.form.on("Invoice Capture Settings", {
 		frm.set_query("default_cost_center", acc);
 		const bank = () => ({ filters: { company: frm.doc.company, is_group: 0, account_type: ["in", ["Bank", "Cash"]] } });
 		frm.set_query("receipt_account", bank);
+		frm.set_query("default_warehouse", acc);
+		frm.set_query("default_item_group", () => ({ filters: { is_group: 0 } }));
 		frm.set_query("payment_account", bank);
 	},
 	refresh(frm) {

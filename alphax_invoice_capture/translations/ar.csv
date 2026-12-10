@@ -92,3 +92,27 @@ Only With New Records,السجلات الجديدة فقط
 Notify When Records Are Created,التنبيه عند إنشاء سجلات
 Notify Users With Role,تنبيه المستخدمين ذوي الدور
 Notifications,التنبيهات
+Sales Invoice,فاتورة مبيعات
+Sales Order,أمر بيع
+Quotation,عرض سعر
+Delivery Note,إشعار تسليم
+Purchase Invoice,فاتورة مشتريات
+Purchase Order,أمر شراء
+Purchase Receipt,إيصال استلام
+Supplier Quotation,عرض سعر مورد
+Material Request,طلب مواد
+Item,صنف
+Created,تم الإنشاء
+Detected Document,المستند المكتشف
+Created Document,المستند المنشأ
+Create Documents (Draft),إنشاء المستندات (مسودة)
+Create & Submit Documents,إنشاء واعتماد المستندات
+Auto-create Items,إنشاء الأصناف تلقائياً
+Default Warehouse,المستودع الافتراضي
+Required / Delivery By,مطلوب / التسليم بتاريخ
+Apply Rules,تطبيق القواعد
+Creating documents in background,جاري إنشاء المستندات في الخلفية
+Documents created: {0}. Not created: {1},المستندات المنشأة: {0}. غير المنشأة: {1}
+Cancel {0} & Edit,إلغاء {0} والتعديل
+{0} {1} is a draft: changes saved here update it automatically.,{0} {1} مسودة: التغييرات المحفوظة هنا تُحدّثه تلقائياً.
+"{0} {1} is submitted: to change it, cancel it first.",{0} {1} معتمد: لتعديله يجب إلغاؤه أولاً.

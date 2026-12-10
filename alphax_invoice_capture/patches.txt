@@ -2,3 +2,4 @@
 
 [post_model_sync]
 alphax_invoice_capture.patches.v1_1.set_rule_document
+alphax_invoice_capture.patches.v2_0.set_target_fields

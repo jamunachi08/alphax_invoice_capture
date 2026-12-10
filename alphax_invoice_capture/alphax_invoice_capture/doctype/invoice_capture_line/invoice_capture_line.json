@@ -22,6 +22,9 @@
   "tax_amount",
   "line_total",
   "cb_acc",
+  "item_code",
+  "uom",
+  "item_rule",
   "account",
   "cost_center",
   "project",
@@ -35,8 +38,9 @@
    "fieldtype": "Data",
    "label": "Description",
    "in_list_view": 1,
-   "columns": 3,
-   "reqd": 1
+   "columns": 2,
+   "reqd": 1,
+   "length": 500
   },
   {
    "fieldname": "qty",
@@ -89,11 +93,32 @@
    "fieldtype": "Column Break"
   },
   {
+   "fieldname": "item_code",
+   "fieldtype": "Link",
+   "label": "Item",
+   "options": "Item",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "uom",
+   "fieldtype": "Link",
+   "label": "UOM",
+   "options": "UOM"
+  },
+  {
+   "fieldname": "item_rule",
+   "fieldtype": "Link",
+   "label": "Matched Item Rule",
+   "options": "Invoice Account Rule",
+   "read_only": 1
+  },
+  {
    "fieldname": "account",
    "fieldtype": "Link",
    "label": "Account",
    "in_list_view": 1,
-   "columns": 3,
+   "columns": 2,
    "options": "Account"
   },
   {

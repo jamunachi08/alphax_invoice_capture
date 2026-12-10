@@ -1,5 +1,8 @@
 # AlphaX Invoice Capture
 
+Reads PDFs (tax invoices, customer and supplier POs, quotations, delivery notes, material requests) and creates the matching ERPNext document:
+Journal Entry, Sales Invoice, Sales Order, Quotation, Delivery Note, Purchase Invoice, Purchase Order, Purchase Receipt, Supplier Quotation, Material Request, plus a Payment Entry.
+
 Reads KSA tax invoice PDFs (bilingual ZATCA layout) and posts them to ERPNext as Journal Entries.
 Revenue, expense, VAT, retention and advance accounts are chosen per company by **Account Rules**.
 
@@ -52,9 +55,57 @@ Upload the files exactly as you receive them:
 - **Warnings** (⚠ orange) need a look, then tick **Accept Warnings**. Examples: same party with the same amount as another invoice, a line table that wasn't recognised, or a guessed direction.
 - **Invoice Capture Review** report (button in the list) is the pre-check: one row per invoice with its errors and warnings. Use **Only Not Posted** to see what is left.
 
+## Changing a capture after its document exists
+- **Draft document:** save the capture and the draft (JE, invoice, order, …) is rebuilt from it with the same name, and a comment records the update. **Read PDF Again** also works and refreshes the draft.
+- **Submitted document:** the capture refuses the change. Use **Actions → Cancel ‹document› & Edit**, which needs cancel permission and is recorded with the user's name. The capture is freed; correct it and create again.
+- **Payment Entry exists:** cancel it first.
+
+## Duplicate control
+| # | Control | When | Result |
+|---|---|---|---|
+| 1 | **Same file**: SHA-256 of the PDF content | Upload | Not added again; listed under "Already uploaded" in the Upload Summary |
+| 2 | **Same invoice no. from the same seller** (company + direction + document type) already captured or posted through the app | Reading / every save | Status **Duplicate**, creation blocked |
+| 3 | **Same invoice no. already in ERPNext outside the app**: JE Reference No. (same party), PI Supplier Invoice No., SO / DN Customer PO No., PR Supplier Delivery Note | Reading / every save | ⚠ warning, needs *Accept Warnings* |
+| 4 | **Same party + same total, different invoice no.** (double billing) | Reading / every save | ⚠ warning, needs *Accept Warnings* |
+| 5 | **One document per capture**: a second create is refused; Read PDF Again is refused once a document exists | Create | Blocked |
+| 6 | **One Payment Entry per capture**, and ERPNext refuses allocation above the outstanding amount | Payment | Blocked |
+| 7 | **Audit trail**: version history on every capture, comments when a created document is cancelled or deleted (who, which), comments on every record created automatically | Always | Traceable |
+
+Also turn on **Accounts Settings → Check Supplier Invoice Number Uniqueness**, so that ERPNext itself refuses a duplicate Purchase Invoice entered by hand.
+
+Recommended procedure:
+1. Upload → open the **Review Report** (*Only Not Posted*).
+2. **Duplicate**: delete the capture. The original is linked in its notes.
+3. ⚠ warnings: open the linked document. Tick *Accept Warnings* only when it is genuinely different, for example a receipt JE that reused the invoice no. Accepting is recorded in the version history with the user's name.
+4. **Accept Warnings** is a manager decision: only Accounts Manager / System Manager can tick it (Accounts User sees it read-only). Accounts User also cannot delete captures; only managers clear duplicates.
+
+## Which document is created
+Each capture has a **Create** field, suggested from the PDF title and the direction (company = seller → Sales, company = buyer → Purchase):
+
+| PDF says | We are seller (Sales) | We are buyer (Purchase) |
+|---|---|---|
+| Tax Invoice | Settings → *Create From Sales Invoices* (Journal Entry / Sales Invoice) | Settings → *Create From Purchase Invoices* (Journal Entry / Purchase Invoice) |
+| Credit / Debit Note | Journal Entry | Journal Entry |
+| Purchase Order | Sales Order (customer's PO) | Purchase Order |
+| Quotation / Proforma | Quotation | Supplier Quotation |
+| Delivery Note / GRN | Delivery Note | Purchase Receipt |
+| Material Request | Material Request | Material Request |
+
+Change it on the form, or for many at once with **Actions → Change 'Create' To…**. Then use **Create** on the form, or **Actions → Create Documents** in the list.
+
+Rules and limits:
+- **Items:** Sales, purchase and stock documents need an Item on every line. Lines are matched by **Item** rules, then by an Item whose code or name equals the description, then optionally created (Settings → *Auto-create Items*, with item group, UOM and stock flag). Items are created only when the document is created, never just by reading a PDF.
+- **VAT** is added as one tax row: *On Net Total* at the invoice rate, or the actual amount when lines have mixed rates. The created document's total must match the PDF total within SAR 1.
+- **Warehouse** is taken from the capture, else Settings → Default Warehouse (stock documents and stock items).
+- **Payment Entry** can follow a Journal Entry, Sales / Purchase Invoice, or Sales / Purchase Order (as an advance).
+- **Journal Entry only:** credit / debit notes, and invoices with retention, advance recoupment, deductions or prepayment VAT.
+- **ZATCA:** choosing *Sales Invoice* for invoices already issued outside ERPNext creates a new sales invoice that your ZATCA app may report again. Keep *Journal Entry* for historical sales invoices.
+- **Parser:** it is tuned to the KSA bilingual tax-invoice layout. Other layouts (supplier POs, delivery notes) are read on a best-effort basis. When their line table isn't recognised, you get one summary line to correct on the form, and it is flagged ⚠.
+
 ## Records created automatically
-The app creates two kinds of master record on its own:
+The app creates these master records on its own:
 - **Customers / Suppliers**, when *Auto-create Customer / Supplier* is on.
+- **Items**, when *Auto-create Items* is on.
 - **Account Rules**, from lines ticked *Save as Rule*.
 
 GL accounts are never created; they always come from your chart of accounts.

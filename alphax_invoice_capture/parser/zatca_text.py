@@ -35,7 +35,7 @@ NUMS_RE = re.compile(
 )
 # Arabic amounts are stripped by _clean(), leaving runs like ". , . . ." - they close each item row
 JUNK_TAIL = re.compile(r"(?:\s*[.,]){3,}\s*$")
-HEADER_END = re.compile(r"^\(?Include\s+Vat\)?$", re.I)
+HEADER_END = re.compile(r"^\(?Include\s+Vat\)?", re.I)
 TABLE_END = re.compile(r"^(Total\s+Amounts|Total\s*\(Excluding|Sub\s*Total)", re.I)
 
 
@@ -83,10 +83,60 @@ def _segment_items(text: str) -> list[dict]:
     return out
 
 
-def parse_line_items(lines: list[str]) -> list[dict]:
-    start = next((i + 1 for i, l in enumerate(lines) if HEADER_END.match(l)), None)
+AR_LETTERS = re.compile(r"[\u0621-\u064A]")
+AR_DIGIT_CHARS = re.compile(r"[\u0660-\u0669\u06F0-\u06F9]")
+AR_HEADER_WORDS = ("تفاصيل", "السلع", "الخدمات", "الوحدة", "الكمية", "الخصم", "البدلات", "خاضع", "للضريبة",
+                   "نسبة", "المجموع", "شامل", "المضافه", "المضافة")
+
+
+def arabic_lines(raw: str) -> list[str]:
+    """Lines keeping Arabic letters (for Arabic-only descriptions); Arabic digits removed like _clean()."""
+    out = []
+    for line in unicodedata.normalize("NFKC", raw or "").splitlines():
+        line = AR_DIGIT_CHARS.sub("", line)
+        line = re.sub(r"\s+", " ", line).strip(" :")
+        if line:
+            out.append(line)
+    return out
+
+
+def _skip_arabic_header(lines: list[str]) -> list[str]:
+    out, started = [], False
+    for ln in lines:
+        if not started and not re.search(r"\d", ln) and sum(w in ln for w in AR_HEADER_WORDS) >= 1:
+            continue
+        if not started and re.fullmatch(r"[\s/()#.,|-]*", ln):
+            continue
+        started = True
+        out.append(ln)
+    return out
+
+
+def merge_arabic_descriptions(items: list[dict], raw: str) -> None:
+    """Give 'Item' lines their Arabic description when the PDF has no English text for them."""
+    if not items or all(i["description"] != "Item" for i in items):
+        return
+    lines = arabic_lines(raw)
+    start = next((i + 1 for i, l in enumerate(lines) if HEADER_END.search(l)), None)
     if start is None:
-        start = next((i + 1 for i, l in enumerate(lines) if re.match(r"^Item of good", l, re.I)), 0)
+        return
+    end = next((i for i in range(start, len(lines)) if TABLE_END.match(lines[i])), len(lines))
+    ar_items = parse_line_items(_skip_arabic_header(lines[start:end]), header_skipped=True)
+    if len(ar_items) != len(items):
+        return
+    for mine, ar in zip(items, ar_items):
+        if mine["description"] == "Item" and abs(mine["taxable_amount"] - ar["taxable_amount"]) < 0.01 \
+                and AR_LETTERS.search(ar["description"]):
+            mine["description"] = ar["description"]
+
+
+def parse_line_items(lines: list[str], header_skipped: bool = False) -> list[dict]:
+    if header_skipped:
+        start = 0
+    else:
+        start = next((i + 1 for i, l in enumerate(lines) if HEADER_END.match(l)), None)
+        if start is None:
+            start = next((i + 1 for i, l in enumerate(lines) if re.match(r"^Item of good", l, re.I)), 0)
     items, seg = [], []
     for ln in lines[start:]:
         if TABLE_END.match(ln):
@@ -184,6 +234,11 @@ def _amount_for(lines: list[str], label: str) -> float | None:
     return None
 
 
+def _fix_glyphs(v: str | None) -> str | None:
+    """pypdf prints '?' for a dash glyph it cannot map: '11111-11532 ? 0930024162' -> '11111-11532-0930024162'."""
+    return re.sub(r"\s*\?\s*", "-", v) if v else v
+
+
 def detect_document_type(raw: str) -> str:
     t = unicodedata.normalize("NFKC", raw)
     low = t.lower()
@@ -191,6 +246,30 @@ def detect_document_type(raw: str) -> str:
         return "Credit Note"
     if "debit note" in low or "إشعار مدين" in t or "اشعار مدين" in t:
         return "Debit Note"
+    return "Invoice"
+
+
+KIND_PATTERNS = [  # checked in order against the first lines (the title) of the document
+    ("Credit Note", r"credit\s+note|إشعار\s+دائن|اشعار\s+دائن"),
+    ("Debit Note", r"debit\s+note|إشعار\s+مدين|اشعار\s+مدين"),
+    ("Purchase Order", r"purchase\s+order|\bP\.?O\.?\s*(?:#|No)|أمر\s+شراء|امر\s+شراء"),
+    ("Quotation", r"quotation|\bquote\b|proforma|pro-forma|عرض\s+سعر|عرض\s+أسعار|فاتورة\s+مبدئية"),
+    ("Delivery Note", r"delivery\s+note|goods\s+received|\bGRN\b|إشعار\s+تسليم|سند\s+تسليم|سند\s+استلام"),
+    ("Material Request", r"material\s+request|purchase\s+requisition|طلب\s+مواد|طلب\s+شراء"),
+    ("Invoice", r"invoice|فاتورة"),
+]
+
+
+def detect_document_kind(raw: str) -> str:
+    """What kind of document the PDF is, judged from its title area."""
+    t = unicodedata.normalize("NFKC", raw or "")
+    head = "\n".join(t.splitlines()[:8])
+    for kind, pattern in KIND_PATTERNS:
+        if re.search(pattern, head, re.I):
+            return kind
+    for kind, pattern in KIND_PATTERNS:  # fall back to the whole text
+        if re.search(pattern, t, re.I):
+            return kind
     return "Invoice"
 
 
@@ -212,6 +291,7 @@ def parse_invoice_text(raw: str) -> dict:
         buyer_vat = buyer_vat or (found[1] if len(found) > 1 else None)
 
     items = parse_line_items(eng_lines)
+    merge_arabic_descriptions(items, raw)
 
     totals = {key: _amount_for(eng_lines, lbl) for key, lbl in TOTAL_LABELS}
 
@@ -222,11 +302,12 @@ def parse_invoice_text(raw: str) -> dict:
     data = {
         "is_draft": bool(invoice_no and re.search(r"[Xx]{3,}", invoice_no)),
         "document_type": detect_document_type(raw),
+        "document_kind": detect_document_kind(raw),
         "invoice_no": invoice_no,
         "invoice_date": _date_after(eng_lines, r"Date of Supply")
         or _date_after(eng_lines, r"Issue Date|Invoice Date"),
         "note_date": _date_after(eng_lines, r"Note Date"),
-        "original_ref": _after_label(eng_lines, r"Original Invoice Ref"),
+        "original_ref": _fix_glyphs(_after_label(eng_lines, r"Original Invoice Ref")),
         "project_ref": _after_label(eng_lines, r"Project"),
         "contract_no": _after_label(eng_lines, r"Contract"),
         "ipc_no": _after_label(eng_lines, r"IPC"),

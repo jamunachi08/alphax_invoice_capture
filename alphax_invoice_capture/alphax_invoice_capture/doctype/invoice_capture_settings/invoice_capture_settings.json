@@ -48,6 +48,15 @@
   "receipt_account",
   "payment_account",
   "mode_of_payment",
+  "sb_docs",
+  "sales_invoice_target",
+  "purchase_invoice_target",
+  "default_warehouse",
+  "cb_docs",
+  "auto_create_item",
+  "default_item_group",
+  "default_uom",
+  "new_items_are_stock",
   "sb_notify",
   "notify_new_records",
   "cb_notify",
@@ -261,6 +270,64 @@
    "fieldtype": "Link",
    "label": "Mode of Payment",
    "options": "Mode of Payment"
+  },
+  {
+   "fieldname": "sb_docs",
+   "fieldtype": "Section Break",
+   "label": "Documents"
+  },
+  {
+   "fieldname": "sales_invoice_target",
+   "fieldtype": "Select",
+   "label": "Create From Sales Invoices",
+   "options": "Journal Entry\nSales Invoice",
+   "default": "Journal Entry",
+   "description": "Journal Entry for invoices already issued (and reported to ZATCA) outside ERPNext. Sales Invoice creates a new invoice - your ZATCA app may report it again"
+  },
+  {
+   "fieldname": "purchase_invoice_target",
+   "fieldtype": "Select",
+   "label": "Create From Purchase Invoices",
+   "options": "Journal Entry\nPurchase Invoice",
+   "default": "Journal Entry"
+  },
+  {
+   "fieldname": "default_warehouse",
+   "fieldtype": "Link",
+   "label": "Default Warehouse",
+   "options": "Warehouse",
+   "description": "Delivery Note, Purchase Receipt, Material Request and stock items"
+  },
+  {
+   "fieldname": "cb_docs",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "auto_create_item",
+   "fieldtype": "Check",
+   "label": "Auto-create Items",
+   "description": "Creates an Item from the line description when no Item rule or Item name matches"
+  },
+  {
+   "fieldname": "default_item_group",
+   "fieldtype": "Link",
+   "label": "Item Group for New Items",
+   "options": "Item Group",
+   "depends_on": "auto_create_item"
+  },
+  {
+   "fieldname": "default_uom",
+   "fieldtype": "Link",
+   "label": "UOM for New Items",
+   "options": "UOM",
+   "default": "Nos",
+   "depends_on": "auto_create_item"
+  },
+  {
+   "fieldname": "new_items_are_stock",
+   "fieldtype": "Check",
+   "label": "New Items Are Stock Items",
+   "depends_on": "auto_create_item"
   },
   {
    "fieldname": "sb_notify",

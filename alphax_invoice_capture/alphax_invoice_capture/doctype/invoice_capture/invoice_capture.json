@@ -20,6 +20,9 @@
   "direction",
   "document_type",
   "cb_top2",
+  "source_kind",
+  "target_doctype",
+  "target_name",
   "journal_entry",
   "currency",
   "sb_inv",
@@ -27,6 +30,8 @@
   "invoice_date",
   "note_date",
   "posting_date",
+  "schedule_date",
+  "warehouse",
   "cb_inv",
   "original_ref",
   "project_ref",
@@ -91,7 +96,7 @@
    "fieldname": "status",
    "fieldtype": "Select",
    "label": "Status",
-   "options": "Pending\nParsed\nNeeds Review\nJE Created\nPaid\nError\nDuplicate",
+   "options": "Pending\nParsed\nNeeds Review\nJE Created\nCreated\nPaid\nError\nDuplicate",
    "default": "Pending",
    "read_only": 1,
    "in_list_view": 1,
@@ -130,12 +135,36 @@
    "fieldtype": "Column Break"
   },
   {
+   "fieldname": "source_kind",
+   "fieldtype": "Data",
+   "label": "Detected Document",
+   "read_only": 1
+  },
+  {
+   "fieldname": "target_doctype",
+   "fieldtype": "Select",
+   "label": "Create",
+   "options": "Journal Entry\nSales Invoice\nSales Order\nQuotation\nDelivery Note\nPurchase Invoice\nPurchase Order\nPurchase Receipt\nSupplier Quotation\nMaterial Request",
+   "default": "Journal Entry",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "target_name",
+   "fieldtype": "Dynamic Link",
+   "label": "Created Document",
+   "options": "target_doctype",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
    "fieldname": "journal_entry",
    "fieldtype": "Link",
    "label": "Journal Entry",
    "options": "Journal Entry",
    "read_only": 1,
-   "in_list_view": 1
+   "no_copy": 1,
+   "depends_on": "eval:doc.target_doctype=='Journal Entry'"
   },
   {
    "fieldname": "currency",
@@ -169,7 +198,20 @@
   {
    "fieldname": "posting_date",
    "fieldtype": "Date",
-   "label": "Posting Date"
+   "label": "Posting / Transaction Date"
+  },
+  {
+   "fieldname": "schedule_date",
+   "fieldtype": "Date",
+   "label": "Required / Delivery By",
+   "depends_on": "eval:['Sales Order','Purchase Order','Material Request'].includes(doc.target_doctype)"
+  },
+  {
+   "fieldname": "warehouse",
+   "fieldtype": "Link",
+   "label": "Warehouse",
+   "options": "Warehouse",
+   "depends_on": "eval:['Delivery Note','Purchase Receipt','Material Request','Sales Order','Purchase Order','Sales Invoice','Purchase Invoice'].includes(doc.target_doctype)"
   },
   {
    "fieldname": "cb_inv",
@@ -437,6 +479,7 @@
    "fieldname": "accept_warnings",
    "fieldtype": "Check",
    "label": "Accept Warnings",
+   "permlevel": 1,
    "description": "Tick after checking the ⚠ warnings (e.g. possible duplicate amount) to allow the Journal Entry. Errors cannot be accepted - fix them on this form"
   },
   {
@@ -508,6 +551,23 @@
    "report": 1,
    "export": 1,
    "print": 1
+  },
+  {
+   "role": "System Manager",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "Accounts User",
+   "permlevel": 1,
+   "read": 1
   }
  ],
  "links": [],

@@ -3,34 +3,30 @@
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
-CUSTOM_FIELDS = {
-    "Journal Entry": [
-        {
-            "fieldname": "invoice_capture",
-            "label": "Invoice Capture",
-            "fieldtype": "Link",
-            "options": "Invoice Capture",
-            "insert_after": "cheque_date",
-            "read_only": 1,
-            "no_copy": 1,
-            "print_hide": 1,
-            "search_index": 1,
-        }
-    ],
-    "Payment Entry": [
-        {
-            "fieldname": "invoice_capture",
-            "label": "Invoice Capture",
-            "fieldtype": "Link",
-            "options": "Invoice Capture",
-            "insert_after": "reference_date",
-            "read_only": 1,
-            "no_copy": 1,
-            "print_hide": 1,
-            "search_index": 1,
-        }
-    ],
-}
+TARGET_DOCTYPES = [
+    "Journal Entry", "Payment Entry", "Sales Invoice", "Sales Order", "Quotation", "Delivery Note",
+    "Purchase Invoice", "Purchase Order", "Purchase Receipt", "Supplier Quotation", "Material Request",
+]
+INSERT_AFTER = {"Journal Entry": "cheque_date", "Payment Entry": "reference_date"}
+
+
+def _link_field(doctype: str) -> dict:
+    field = {
+        "fieldname": "invoice_capture",
+        "label": "Invoice Capture",
+        "fieldtype": "Link",
+        "options": "Invoice Capture",
+        "read_only": 1,
+        "no_copy": 1,
+        "print_hide": 1,
+        "search_index": 1,
+    }
+    if doctype in INSERT_AFTER:
+        field["insert_after"] = INSERT_AFTER[doctype]
+    return field
+
+
+CUSTOM_FIELDS = {dt: [_link_field(dt)] for dt in TARGET_DOCTYPES}
 
 
 def after_install():

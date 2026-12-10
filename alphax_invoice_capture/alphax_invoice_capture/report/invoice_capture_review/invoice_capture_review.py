@@ -14,12 +14,15 @@ def execute(filters=None):
         cond["new_records"] = ("is", "set")
     if filters.get("only_open"):
         cond["status"] = ("in", ("Pending", "Parsed", "Needs Review", "Duplicate", "Error"))
+    if filters.get("target_doctype"):
+        cond["target_doctype"] = filters.target_doctype
 
     rows = frappe.get_all(
         "Invoice Capture", filters=cond, order_by="invoice_no asc",
         fields=["name", "source_file", "invoice_no", "invoice_date", "party", "buyer_name", "seller_name",
                 "direction", "total_excl_vat", "vat_amount", "grand_total", "status", "review_notes",
-                "error", "journal_entry", "payment_entry", "accept_warnings", "new_records"],
+                "error", "journal_entry", "payment_entry", "accept_warnings", "new_records",
+                "target_doctype", "target_name", "source_kind"],
     )
     for r in rows:
         notes = [n for n in (r.review_notes or "").split("\n") if n] + ([r.error] if r.error else [])
@@ -47,7 +50,9 @@ def columns():
         c("Warnings", "warnings", "Int", 80),
         c("Notes", "notes", width=420),
         c("Created Automatically", "new_records", width=280),
-        c("Journal Entry", "journal_entry", "Link", 150, "Journal Entry"),
+        c("Detected", "source_kind", width=110),
+        c("Create", "target_doctype", width=130),
+        c("Created Document", "target_name", "Dynamic Link", 160, "target_doctype"),
         c("Payment Entry", "payment_entry", "Link", 150, "Payment Entry"),
         c("Source File", "source_file", width=220),
     ]
