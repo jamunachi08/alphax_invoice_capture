@@ -315,6 +315,31 @@ def set_status(doc, notes: list[str]) -> None:
         doc.status = "Needs Review" if notes else "Parsed"
 
 
+# --------------------------------------------------------------------------- naming series
+SERIES_PERIOD_FIELD = "custom_posting_period"
+
+
+def apply_series_fields(voucher) -> None:
+    """Fill custom_posting_period when the voucher's naming series uses it.
+
+    Sites that name JE / PE by period (e.g. ``JV-.custom_posting_period.-.####``) set this
+    field in the browser; vouchers created server-side would otherwise fail to name.
+    """
+    series_field = voucher.meta.get_field("naming_series")
+    if not series_field:
+        return
+    series = voucher.get("naming_series") or series_field.default or ""
+    tokens = {t.strip("{}") for t in re.split(r"[.]", series)}
+    if SERIES_PERIOD_FIELD not in tokens:
+        return
+    if not voucher.meta.has_field(SERIES_PERIOD_FIELD):
+        frappe.throw(_("The {0} naming series {1} needs the field {2}, which does not exist.").format(
+            _(voucher.doctype), series, SERIES_PERIOD_FIELD))
+    if not voucher.get(SERIES_PERIOD_FIELD):
+        voucher.set(SERIES_PERIOD_FIELD, getdate(voucher.posting_date).strftime("%Y-%m"))
+    voucher.naming_series = series
+
+
 # --------------------------------------------------------------------------- journal entry
 def _flip(doc) -> bool:
     """Rows are written in 'sales invoice' orientation; flip for purchase and credit notes."""
@@ -400,13 +425,14 @@ def create_journal_entry(doc, submit: bool = False) -> str:
         "voucher_type": "Credit Note" if doc.document_type == "Credit Note" else
         ("Debit Note" if doc.document_type == "Debit Note" else "Journal Entry"),
         "company": doc.company,
-        "posting_date": doc.posting_date or nowdate(),
+        "posting_date": doc.posting_date or pick_posting_date(doc, get_settings(doc.company)),
         "cheque_no": doc.invoice_no,
         "cheque_date": doc.invoice_date or doc.posting_date,
         "user_remark": remark[:1000],
         "invoice_capture": doc.name,
         "accounts": build_je_rows(doc),
     })
+    apply_series_fields(je)
     je.insert()
 
     settings = get_settings(doc.company)
@@ -477,6 +503,7 @@ def create_payment_entry(doc, submit: bool = False) -> str:
         "reference_name": doc.journal_entry,
         "allocated_amount": amount,
     })
+    apply_series_fields(pe)
     pe.insert()  # validate() fills account currencies, balances and reference outstanding
     if submit:
         pe.submit()
